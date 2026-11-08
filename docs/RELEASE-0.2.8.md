@@ -77,5 +77,8 @@ bundled runtime links Debian's glibc.
 - The weather endpoint was exercised live before packaging: it returned
   `Athens, Greece: 10.2°C, humidity 66%, wind 7.9 km/h, Clear sky` and a dated forecast. The HOST
   panel and the home control were exercised live in the same session.
-- Cinema mode is the one addition still judged only from the code and tests; it is a fullscreen
-  behaviour and should be given a live pass.
+- The room context slice is covered by `RoomContextInjectionTest` (ALWAYS/keyword, the memory
+  exclusion and per-persona placeholders); a live room pass is still the user's to give.
+- **Live acceptance, 2026-11-08: green.** The user confirmed weather, the HOST panel, the home
+  control and cinema mode all work: fullscreen fades the top bar, controls and cursor after the
+  idle window, and pointer movement restores them.
