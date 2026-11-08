@@ -298,7 +298,7 @@ seeded template only exists on the second.
 **Every URL in `:core`, and what makes it safe (2026-10-16).** The record the audit checks against.
 AGENTS.md §5 requires that no network call fires without a user action, and the rule is enforced by
 grepping rather than by remembering — so the grep's output belongs somewhere a change to any line can
-be checked against. Twenty-two distinct URLs; the file and line are where each is written.
+be checked against. Twenty-one distinct URLs; the file and line are where each is written.
 
 | URL | Where | What makes it safe |
 |---|---|---|
@@ -313,11 +313,10 @@ be checked against. Twenty-two distinct URLs; the file and line are where each i
 | `https://github.com/nickthegreekk/Celeste-Voice-Assistant-Linux` | `AppInfo.kt` | [5] |
 | `https://api.github.com/repos/nickthegreekk/Celeste-Voice-Assistant-Linux/releases/latest` | `UpdateCheck.kt` | [4] |
 | `http://0.0.0.0:7860` | `AssistantService.kt:1494` | **The seeded A1111 default, and it is inert.** Reached only by an image generation the user starts; the periodic health check walks `_ollamaBaseUrls` and `_serverBases` and never `_imageGenBases`, and the only image-gen probe is `forceCheckHealth(…, true)` from a Settings button. Worth its own row precisely because it looks like the `11434` one. |
-| `http://192.0.2.10:11434` | `WelcomeScreen.kt:94` | [2] — moved to the documentation range by the 0.2.7 m1 sync (upstream `99155cf`); previously `192.168.1.10` |
-| `http://192.168.1.10:8080` | `SettingsScreens.kt:1825` | [2] |
-| `http://192.0.2.10:8880` | `WelcomeScreen.kt:152` | [2] — the same 0.2.7 sync; the Settings example still uses a private-range placeholder |
-| `http://192.168.1.10:8880` | `SettingsScreens.kt:2202` | [2] |
-| `https://192.168.1.10:8882` | `SettingsScreens.kt:1864` | [2] |
+| `http://192.0.2.10:11434` | `WelcomeScreen.kt:94` | [2] — RFC 5737 documentation range; arrived with the 0.2.7 m1 sync (upstream `99155cf`) |
+| `http://192.0.2.10:8080` | `SettingsScreens.kt:1825` | [2] |
+| `http://192.0.2.10:8880` | `WelcomeScreen.kt:152`, `SettingsScreens.kt:2202` | [2] |
+| `https://192.0.2.10:8882` | `SettingsScreens.kt:1864` | [2] |
 | `http://0.0.0.0:11434/v1/models` | `AssistantService.kt:3312` | [3] — the KDoc on `isUserConfigured()` naming the address the second violation called. Found by running `tools/network-audit.sh`, which is the argument for having it: a URL in a *comment* is still a URL literal, and the audit cannot tell one from a fetch target without a human saying so. Which is the right division — the script finds them, the table says what they are. |
 | `http://host:7860`, `http://host:7860/` | `ServerIdentity.kt:84` | [3] |
 | `http://host:8880`, `http://host:8880/`, `http://host:8880//` | `AssistantServiceGateway.kt:130-131` | [3] |

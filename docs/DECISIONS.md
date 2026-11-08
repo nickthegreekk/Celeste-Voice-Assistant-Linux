@@ -1935,3 +1935,19 @@ cadence follow the same level. Rejected: normalising the amplitude in the servic
 the visual gain is a display choice.
 
 → PLAN.md §10/M20; `LiveHud.kt`, `NebulaShader.kt`, `docs/RELEASE-0.2.7.md`, `README.md`
+
+## 2026-11-08 — Placeholder addresses use the documentation range
+
+The 0.2.7 m1 sync moved `WelcomeScreen.kt`'s example addresses to `192.0.2.10`, but the ported
+`SettingsScreens.kt` still showed `192.168.1.10`. The user delegated the choice, with two
+conditions: no example may be their real address, and the port numbers stay as they are.
+
+**Decided: every example address is `192.0.2.10`, the RFC 5737 documentation range.** It is
+reserved for documentation and therefore unroutable, so it cannot collide with a user's LAN — a
+guarantee a private `192.168.x.x` placeholder cannot make, since those are real addresses on many
+home networks. Ports are unchanged: 8080, 8882 and 8880 in Settings, 11434 and 8880 in Welcome.
+`WelcomeScreen.kt` is a COPY file and already carries the range from upstream; only the PORT+
+`SettingsScreens.kt` changed here. Rejected: `192.168.0.x` or any other private range (it cannot
+satisfy the "not my real IP" condition by construction), and editing the COPY file to match.
+
+→ PLAN.md §5; `SettingsScreens.kt`, `tools/network-audit.sh`, `PLAN.md`
