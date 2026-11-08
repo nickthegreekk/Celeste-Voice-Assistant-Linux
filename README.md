@@ -150,4 +150,6 @@ and package so upstream changes can be reviewed as diffs. The files shared with 
 commit each was taken from, are recorded in [docs/PROVENANCE.md](docs/PROVENANCE.md).
 
 How the port is built, what was deliberately changed for the desktop, and why, is written down in
-[PLAN.md](PLAN.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+[PLAN.md](PLAN.md) and [docs/DECISIONS.md](docs/DECISIONS.md). The features that exist only in this
+tree, and the order to take them back to the Android app, are planned in
+[docs/ANDROID-BACKPORT.md](docs/ANDROID-BACKPORT.md).
