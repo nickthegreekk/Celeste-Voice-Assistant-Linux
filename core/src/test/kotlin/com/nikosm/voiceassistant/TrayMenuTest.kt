@@ -27,9 +27,16 @@ class TrayMenuTest {
     private fun actions(items: List<TrayMenuItem>) = items.mapNotNull { it.action }
 
     @Test
-    fun `the five actions are there, in the order a person reads them`() {
+    fun `the six actions are there, in the order a person reads them`() {
         assertEquals(
-            listOf(TrayAction.LISTEN, TrayAction.MUTE, TrayAction.OPEN, TrayAction.SETTINGS, TrayAction.QUIT),
+            listOf(
+                TrayAction.LISTEN,
+                TrayAction.MUTE,
+                TrayAction.OPEN,
+                TrayAction.LIVE_HUD,
+                TrayAction.SETTINGS,
+                TrayAction.QUIT,
+            ),
             actions(trayMenu(state())),
         )
     }
@@ -70,6 +77,8 @@ class TrayMenuTest {
         assertTrue(trayMenu(state(windowAvailable = true)).any { it.action == TrayAction.OPEN })
         assertFalse(trayMenu(state(windowAvailable = false)).any { it.action == TrayAction.SETTINGS })
         assertTrue(trayMenu(state(windowAvailable = true)).any { it.action == TrayAction.SETTINGS })
+        assertFalse(trayMenu(state(windowAvailable = false)).any { it.action == TrayAction.LIVE_HUD })
+        assertTrue(trayMenu(state(windowAvailable = true)).any { it.action == TrayAction.LIVE_HUD })
     }
 
     @Test

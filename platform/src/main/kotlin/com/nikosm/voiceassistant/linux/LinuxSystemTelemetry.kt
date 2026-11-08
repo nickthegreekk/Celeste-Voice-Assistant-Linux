@@ -29,6 +29,7 @@ class LinuxSystemTelemetry(
         val currentCpu = readText(procRoot.resolve("stat"))?.let(::parseProcStatCpu)
         val cpuPercent = previousCpu?.let { previous -> currentCpu?.let { cpuPercentBetween(previous, it) } }
         if (currentCpu != null) previousCpu = currentCpu
+        val vram = readVram()
 
         HostTelemetry(
             cpuPercent = cpuPercent,
@@ -38,20 +39,27 @@ class LinuxSystemTelemetry(
             gpuPercent = readGpuBusyPercent(),
             gpuTempC = hwmonTempC(GPU_SENSOR_NAMES),
             systemTempC = readSystemTempC(),
+            vramUsedBytes = vram?.used,
+            vramTotalBytes = vram?.total,
+            gpuFanRpm = readHwmonValue(GPU_SENSOR_NAMES, "fan1_input")?.let(::parseFanRpm),
+            gpuPowerW = readHwmonValue(GPU_SENSOR_NAMES, "power1_average")?.let(::parsePowerWatts),
         )
     }
 
     private fun readText(path: Path): String? =
         runCatching { Files.readString(path) }.getOrNull()
 
-    private fun hwmonTempC(names: Set<String>): Float? {
-        for (entry in hwmonEntries()) {
-            val name = readText(entry.resolve("name"))?.trim() ?: continue
-            if (name !in names) continue
-            return readText(entry.resolve("temp1_input"))?.let(::parseMilliCelsius)
+    private fun hwmonEntry(names: Set<String>): Path? =
+        hwmonEntries().firstOrNull { entry ->
+            val name = readText(entry.resolve("name"))?.trim() ?: return@firstOrNull false
+            name in names
         }
-        return null
-    }
+
+    private fun hwmonTempC(names: Set<String>): Float? =
+        hwmonEntry(names)?.let { readText(it.resolve("temp1_input"))?.let(::parseMilliCelsius) }
+
+    private fun readHwmonValue(names: Set<String>, file: String): String? =
+        hwmonEntry(names)?.let { readText(it.resolve(file)) }
 
     private fun readSystemTempC(): Float? {
         val entries = hwmonEntries()
@@ -71,14 +79,29 @@ class LinuxSystemTelemetry(
         return chosen?.let { readText(it.resolve("temp1_input"))?.let(::parseMilliCelsius) }
     }
 
+    private data class Vram(val used: Long, val total: Long)
+
+    private fun drmEntries(): List<Path>? = runCatching {
+        Files.newDirectoryStream(sysRoot.resolve("class/drm"), "card*").use { it.toList() }
+    }.getOrNull()
+
     private fun readGpuBusyPercent(): Float? {
-        val drm = sysRoot.resolve("class/drm")
-        val entries = runCatching {
-            Files.newDirectoryStream(drm, "card*").use { it.toList() }
-        }.getOrNull() ?: return null
-        for (entry in entries) {
+        for (entry in drmEntries().orEmpty()) {
             val value = readText(entry.resolve("device/gpu_busy_percent")) ?: continue
             return parsePercent(value)
+        }
+        return null
+    }
+
+    /**
+     * The GPU's dedicated memory from the kernel's own counters. `amdgpu` publishes used and total
+     * per card; a driver without them simply has no VRAM row.
+     */
+    private fun readVram(): Vram? {
+        for (entry in drmEntries().orEmpty()) {
+            val used = readText(entry.resolve("device/mem_info_vram_used"))?.let(::parseVramBytes) ?: continue
+            val total = readText(entry.resolve("device/mem_info_vram_total"))?.let(::parseVramBytes) ?: continue
+            if (total > 0L) return Vram(used, total)
         }
         return null
     }
@@ -151,3 +174,13 @@ internal fun parseMilliCelsius(text: String): Float? {
 
 internal fun parsePercent(text: String): Float? =
     text.trim().toFloatOrNull()?.takeIf { it >= 0f }?.coerceAtMost(100f)
+
+internal fun parseVramBytes(text: String): Long? =
+    text.trim().toLongOrNull()?.takeIf { it >= 0L }
+
+internal fun parseFanRpm(text: String): Float? =
+    text.trim().toLongOrNull()?.takeIf { it >= 0L }?.toFloat()
+
+/** hwmon reports the average power in microwatts. */
+internal fun parsePowerWatts(text: String): Float? =
+    text.trim().toLongOrNull()?.takeIf { it >= 0L }?.let { it / 1_000_000f }

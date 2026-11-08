@@ -54,6 +54,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -68,8 +69,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -126,6 +130,7 @@ fun LiveHudContent(
     isFocused: Boolean,
     isMinimized: Boolean,
     alwaysOnTop: Boolean,
+    chromeVisible: Boolean = true,
     onToggleFullscreen: () -> Unit,
     onToggleAlwaysOnTop: () -> Unit,
     onOpenMain: () -> Unit,
@@ -164,9 +169,19 @@ fun LiveHudContent(
     var weatherRefresh by remember { mutableStateOf(0) }
     LaunchedEffect(isMinimized, weatherRefresh) {
         if (isMinimized) return@LaunchedEffect
+        var nextFetchAt = 0L
         while (true) {
-            weather = service.fetchWeatherSnapshot()
-            delay(15 * 60 * 1000L)
+            // The setting is checked often (so switching it off hides the panel promptly) but the
+            // server is asked only every 15 minutes. A failed fetch keeps the last reading; the
+            // panel marks it stale after 30 minutes rather than pretending it is live.
+            if (!service.settingsManager.isWeatherInHudEnabled()) {
+                weather = null
+                nextFetchAt = 0L
+            } else if (System.currentTimeMillis() >= nextFetchAt) {
+                service.fetchWeatherSnapshot()?.let { weather = it }
+                nextFetchAt = System.currentTimeMillis() + 15 * 60 * 1000L
+            }
+            delay(5_000L)
         }
     }
 
@@ -175,6 +190,7 @@ fun LiveHudContent(
         personaName = persona?.name ?: "Celeste",
         personaColor = persona?.themeColor ?: Color.Cyan,
         personas = personas,
+        modelName = persona?.model,
         usage = usage,
         messages = messages,
         voiceDuration = voiceDuration,
@@ -191,6 +207,7 @@ fun LiveHudContent(
         telemetry = telemetry,
         weather = weather,
         alwaysOnTop = alwaysOnTop,
+        chromeVisible = chromeVisible,
         onPersonaSelected = { service.switchPersona(it) },
         onMicClick = {
             when (state) {
@@ -221,6 +238,7 @@ internal fun LiveHudBody(
     personaName: String,
     personaColor: Color,
     personas: List<Persona> = emptyList(),
+    modelName: String? = null,
     usage: UsageInfo,
     messages: List<ChatMessage>,
     voiceDuration: Int,
@@ -237,6 +255,7 @@ internal fun LiveHudBody(
     telemetry: HostTelemetry = HostTelemetry(),
     weather: WeatherSnapshot? = null,
     alwaysOnTop: Boolean = false,
+    chromeVisible: Boolean = true,
     onMicClick: () -> Unit,
     onStopClick: () -> Unit,
     onMuteToggle: () -> Unit,
@@ -302,6 +321,13 @@ internal fun LiveHudBody(
         animationSpec = tween(durationMillis = 900),
         label = "live-hud-energy",
     )
+    // Cinema mode: in fullscreen the chrome fades out after a few idle seconds. The layout keeps
+    // its space so the nebula does not jump when it returns; the cursor is a desktop concern.
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (chromeVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 500),
+        label = "live-hud-chrome",
+    )
 
     BoxWithConstraints(
         modifier = Modifier
@@ -329,24 +355,26 @@ internal fun LiveHudBody(
                 .padding(outerPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LiveTopBar(
-                state = state,
-                personaName = personaName,
-                personas = personas,
-                usage = usage,
-                accent = accent,
-                palette = palette,
-                muted = muted,
-                silenced = silenced,
-                handsFree = handsFree,
-                isFullscreen = isFullscreen,
-                alwaysOnTop = alwaysOnTop,
-                compact = compact,
-                onPersonaSelected = onPersonaSelected,
-                onToggleFullscreen = onToggleFullscreen,
-                onToggleAlwaysOnTop = onToggleAlwaysOnTop,
-                onClose = onClose,
-            )
+            Box(Modifier.alpha(chromeAlpha)) {
+                LiveTopBar(
+                    state = state,
+                    personaName = personaName,
+                    personas = personas,
+                    usage = usage,
+                    accent = accent,
+                    palette = palette,
+                    muted = muted,
+                    silenced = silenced,
+                    handsFree = handsFree,
+                    isFullscreen = isFullscreen,
+                    alwaysOnTop = alwaysOnTop,
+                    compact = compact,
+                    onPersonaSelected = onPersonaSelected,
+                    onToggleFullscreen = onToggleFullscreen,
+                    onToggleAlwaysOnTop = onToggleAlwaysOnTop,
+                    onClose = onClose,
+                )
+            }
 
             val onCoreTap = {
                 if (state == AssistantState.IDLE || state == AssistantState.LISTENING) {
@@ -387,6 +415,7 @@ internal fun LiveHudBody(
                 }
                 LiveStatsPanel(
                     telemetry = telemetry,
+                    modelName = modelName,
                     accent = accent,
                     palette = palette,
                     compact = true,
@@ -443,6 +472,7 @@ internal fun LiveHudBody(
                         }
                         LiveStatsPanel(
                             telemetry = telemetry,
+                            modelName = modelName,
                             accent = accent,
                             palette = palette,
                             compact = false,
@@ -465,20 +495,22 @@ internal fun LiveHudBody(
 
             Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
 
-            LiveControls(
-                state = state,
-                accent = accent,
-                muted = muted,
-                silenced = silenced,
-                handsFree = handsFree,
-                compact = compact,
-                onMicClick = onMicClick,
-                onStopClick = onStopClick,
-                onMuteToggle = onMuteToggle,
-                onSilenceToggle = onSilenceToggle,
-                onHandsFreeToggle = onHandsFreeToggle,
-                onOpenMain = onOpenMain,
-            )
+            Box(Modifier.alpha(chromeAlpha)) {
+                LiveControls(
+                    state = state,
+                    accent = accent,
+                    muted = muted,
+                    silenced = silenced,
+                    handsFree = handsFree,
+                    compact = compact,
+                    onMicClick = onMicClick,
+                    onStopClick = onStopClick,
+                    onMuteToggle = onMuteToggle,
+                    onSilenceToggle = onSilenceToggle,
+                    onHandsFreeToggle = onHandsFreeToggle,
+                    onOpenMain = onOpenMain,
+                )
+            }
         }
     }
 }
@@ -509,6 +541,13 @@ enum class LiveHudShortcut {
  * toggle mute, hands-free and silence. A modifier makes any of them an ordinary key press, so
  * Ctrl+M and friends are not stolen from whatever else the desktop may want them for.
  */
+/** How long the fullscreen HUD stays untouched before its chrome fades out. */
+const val LIVE_HUD_CHROME_IDLE_MILLIS = 4_000L
+
+/** Cinema mode: the chrome is visible whenever the window is not fullscreen, or after activity. */
+fun liveHudChromeVisible(isFullscreen: Boolean, idleMillis: Long): Boolean =
+    !isFullscreen || idleMillis < LIVE_HUD_CHROME_IDLE_MILLIS
+
 fun liveHudShortcutFor(
     key: Key,
     isKeyDown: Boolean,
@@ -535,37 +574,92 @@ fun liveHudShortcutFor(
     }
 }
 
+/** How a telemetry value is coloured. Only temperatures use anything but [NORMAL]. */
+internal enum class TelemetryTone { NORMAL, WARN, HOT }
+
+internal data class TelemetrySegment(val text: String, val tone: TelemetryTone = TelemetryTone.NORMAL)
+
+internal data class TelemetryRow(val segments: List<TelemetrySegment>) {
+    /** The row as plain text, for tests and the compact one-line panel. */
+    val text: String get() = segments.joinToString("") { it.text }
+}
+
+internal fun liveHudTemperatureTone(celsius: Float): TelemetryTone = when {
+    celsius >= 85f -> TelemetryTone.HOT
+    celsius >= 75f -> TelemetryTone.WARN
+    else -> TelemetryTone.NORMAL
+}
+
+/** Drop the `[Server] ` routing prefix the model picker stores in a persona. */
+internal fun liveHudModelLabel(model: String): String? =
+    model.trim().replace(Regex("^\\[[^\\]]+]\\s*"), "").trim().takeIf { it.isNotEmpty() }
+
+/** `VRAM 6% (0.7/12.0 GB)`, or null when the driver does not publish both counters. */
+internal fun liveHudVramLabel(usedBytes: Long?, totalBytes: Long?): String? {
+    if (usedBytes == null || totalBytes == null || totalBytes <= 0L) return null
+    val percent = (usedBytes.toFloat() / totalBytes * 100f).roundToInt().coerceIn(0, 100)
+    val gib = 1024.0 * 1024.0 * 1024.0
+    val used = usedBytes / gib
+    val total = totalBytes / gib
+    return "VRAM $percent% (" +
+        "${String.format(java.util.Locale.US, "%.1f", used)}/" +
+        "${String.format(java.util.Locale.US, "%.1f", total)} GB)"
+}
+
 /**
  * The host panel's rows, in the order the HUD reads them.
  *
  * A missing reading removes its piece rather than printing a confident zero — the first CPU sample
  * has no previous counter to diff, and a machine without an amdgpu sensor has no GPU row at all.
- * An all-missing reading returns an empty list, which hides the panel entirely.
+ * An all-missing reading (and no model) returns an empty list, which hides the panel entirely.
+ * Temperature segments carry a tone so the panel can colour them without parsing its own text.
  */
-internal fun liveHudTelemetryLines(telemetry: HostTelemetry): List<String> {
-    if (!telemetry.hasValues) return emptyList()
-    val lines = mutableListOf<String>()
+internal fun liveHudTelemetryRows(
+    telemetry: HostTelemetry,
+    modelName: String? = null,
+): List<TelemetryRow> {
+    val rows = mutableListOf<TelemetryRow>()
 
-    val cpu = listOfNotNull(
-        telemetry.cpuPercent?.let { "${it.roundToInt()}%" },
-        telemetry.cpuTempC?.let { "${it.roundToInt()}°C" },
-    )
-    if (cpu.isNotEmpty()) lines += "CPU  " + cpu.joinToString(" · ")
+    fun add(label: String?, parts: List<TelemetrySegment>) {
+        if (parts.isEmpty()) return
+        val separated = parts.flatMapIndexed { index, segment ->
+            if (index == 0) listOf(segment) else listOf(TelemetrySegment(" · "), segment)
+        }
+        rows += TelemetryRow(
+            if (label == null) separated else listOf(TelemetrySegment(label)) + separated
+        )
+    }
 
-    val gpu = listOfNotNull(
-        telemetry.gpuPercent?.let { "${it.roundToInt()}%" },
-        telemetry.gpuTempC?.let { "${it.roundToInt()}°C" },
-    )
-    if (gpu.isNotEmpty()) lines += "GPU  " + gpu.joinToString(" · ")
-
-    val memory = listOfNotNull(
-        telemetry.memoryPercent?.let { "RAM ${it.roundToInt()}%" },
-        telemetry.loadAverage1m?.let { String.format(java.util.Locale.US, "LOAD %.1f", it) },
-        telemetry.systemTempC?.let { "SYS ${it.roundToInt()}°C" },
-    )
-    if (memory.isNotEmpty()) lines += memory.joinToString(" · ")
-
-    return lines
+    add("CPU  ", listOfNotNull(
+        telemetry.cpuPercent?.let { TelemetrySegment("${it.roundToInt()}%") },
+        telemetry.cpuTempC?.let {
+            TelemetrySegment("${it.roundToInt()}°C", liveHudTemperatureTone(it))
+        },
+    ))
+    add("GPU  ", listOfNotNull(
+        telemetry.gpuPercent?.let { TelemetrySegment("${it.roundToInt()}%") },
+        telemetry.gpuTempC?.let {
+            TelemetrySegment("${it.roundToInt()}°C", liveHudTemperatureTone(it))
+        },
+        telemetry.gpuPowerW?.let { TelemetrySegment("${it.roundToInt()} W") },
+        telemetry.gpuFanRpm?.let { TelemetrySegment("${it.roundToInt()} rpm") },
+    ))
+    add(null, listOfNotNull(
+        telemetry.memoryPercent?.let { TelemetrySegment("RAM ${it.roundToInt()}%") },
+        telemetry.loadAverage1m?.let {
+            TelemetrySegment(String.format(java.util.Locale.US, "LOAD %.1f", it))
+        },
+        telemetry.systemTempC?.let {
+            TelemetrySegment("SYS ${it.roundToInt()}°C", liveHudTemperatureTone(it))
+        },
+    ))
+    liveHudVramLabel(telemetry.vramUsedBytes, telemetry.vramTotalBytes)?.let {
+        rows += TelemetryRow(listOf(TelemetrySegment(it)))
+    }
+    liveHudModelLabel(modelName.orEmpty())?.let {
+        rows += TelemetryRow(listOf(TelemetrySegment("MODEL $it")))
+    }
+    return rows
 }
 
 /**
@@ -928,12 +1022,13 @@ private fun LivePrimaryButton(
 @Composable
 private fun LiveStatsPanel(
     telemetry: HostTelemetry,
+    modelName: String?,
     accent: Color,
     palette: LiveHudPalette,
     compact: Boolean,
 ) {
-    val lines = liveHudTelemetryLines(telemetry)
-    if (lines.isEmpty()) return
+    val rows = liveHudTelemetryRows(telemetry, modelName)
+    if (rows.isEmpty()) return
 
     val shape = RoundedCornerShape(if (compact) 8.dp else 12.dp)
     Box(
@@ -950,11 +1045,19 @@ private fun LiveStatsPanel(
     ) {
         if (compact) {
             Text(
-                text = lines.joinToString("   "),
+                text = buildAnnotatedString {
+                    rows.forEachIndexed { index, row ->
+                        if (index > 0) append("   ")
+                        row.segments.forEach { segment ->
+                            withStyle(SpanStyle(color = telemetryColor(segment.tone, palette))) {
+                                append(segment.text)
+                            }
+                        }
+                    }
+                },
                 fontFamily = FontFamily.Monospace,
                 fontSize = 8.sp,
                 letterSpacing = 0.5.sp,
-                color = palette.muted.copy(alpha = 0.88f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -967,13 +1070,18 @@ private fun LiveStatsPanel(
                     letterSpacing = 2.sp,
                     color = accent.copy(alpha = 0.8f),
                 )
-                lines.forEach { line ->
+                rows.forEach { row ->
                     Text(
-                        text = line,
+                        text = buildAnnotatedString {
+                            row.segments.forEach { segment ->
+                                withStyle(SpanStyle(color = telemetryColor(segment.tone, palette))) {
+                                    append(segment.text)
+                                }
+                            }
+                        },
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
                         letterSpacing = 0.4.sp,
-                        color = palette.muted.copy(alpha = 0.9f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -981,6 +1089,12 @@ private fun LiveStatsPanel(
             }
         }
     }
+}
+
+private fun telemetryColor(tone: TelemetryTone, palette: LiveHudPalette): Color = when (tone) {
+    TelemetryTone.NORMAL -> palette.muted.copy(alpha = 0.9f)
+    TelemetryTone.WARN -> Color(0xFFFFB74D)
+    TelemetryTone.HOT -> Color(0xFFFF5252)
 }
 
 /**
@@ -1005,6 +1119,7 @@ private fun LiveWeatherPanel(
         .atZone(java.time.ZoneId.systemDefault())
         .toLocalTime()
         .format(HUD_TIME)
+    val stale = liveHudWeatherStale(weather, System.currentTimeMillis())
     val shape = RoundedCornerShape(if (compact) 8.dp else 12.dp)
     Box(
         modifier = Modifier
@@ -1025,11 +1140,11 @@ private fun LiveWeatherPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "WEATHER · $fetched",
+                    text = "WEATHER · $fetched" + if (stale) " · STALE" else "",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 8.sp,
                     letterSpacing = 2.sp,
-                    color = accent.copy(alpha = 0.8f),
+                    color = if (stale) Color(0xFFFFB74D) else accent.copy(alpha = 0.8f),
                 )
                 Icon(
                     Icons.Default.Refresh,

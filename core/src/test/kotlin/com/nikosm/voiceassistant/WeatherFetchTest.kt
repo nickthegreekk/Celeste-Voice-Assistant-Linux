@@ -1,5 +1,6 @@
 package com.nikosm.voiceassistant
 
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -78,8 +79,8 @@ class WeatherFetchTest {
                         "get_athens_weather" -> result(id, textResult("Athens, Greece: 10.2°C, Clear sky"))
                         "get_athens_forecast" -> {
                             assertEquals(
-                                "the forecast asks for two days",
-                                2,
+                                "the forecast asks for three days so today can be skipped",
+                                3,
                                 request.getJSONObject("params").getJSONObject("arguments").getInt("days"),
                             )
                             result(id, textResult("Athens, Greece — 2-day forecast:\n2026-11-08: 7.6–14.4°C, Mainly clear"))
@@ -102,7 +103,7 @@ class WeatherFetchTest {
         )
         assertEquals(
             listOf("Athens, Greece: 10.2°C, Clear sky", "2026-11-08: 7.6–14.4°C, Mainly clear"),
-            liveHudWeatherLines(snapshot),
+            liveHudWeatherLines(snapshot, LocalDate.of(2026, 11, 7)),
         )
     }
 

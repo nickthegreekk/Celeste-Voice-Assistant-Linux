@@ -1,5 +1,6 @@
 package com.nikosm.voiceassistant
 
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -57,7 +58,8 @@ internal suspend fun AssistantService.fetchWeatherSnapshot(): WeatherSnapshot? {
     val arguments = JSONObject().apply { if (city.isNotEmpty()) put("city", city) }
     val forecastArguments = JSONObject().apply {
         if (city.isNotEmpty()) put("city", city)
-        put("days", 2)
+        // Three days so the panel can skip today and still show tomorrow and the day after.
+        put("days", 3)
     }
 
     val current = currentTool?.let { callWeather(it, arguments) }
@@ -84,12 +86,21 @@ private suspend fun AssistantService.callWeather(tool: McpTool, arguments: JSONO
         null
     }
 
+/** How old a weather reading may be before the panel labels it stale. */
+internal const val WEATHER_STALE_MILLIS = 30 * 60 * 1000L
+
 /**
- * The HUD rows for a snapshot: the current sentence first, then up to two forecast days. The
- * server's "Athens, Greece — 2-day forecast:" header is dropped because the panel already has its
- * own heading.
+ * The HUD rows for a snapshot: the current sentence first, then up to two forecast days.
+ *
+ * Today's forecast is skipped when its ISO date is present — the current line already describes
+ * today, and tomorrow plus the day after is the more useful pair. A server that does not put an
+ * ISO date first keeps its own order. The server's "— 3-day forecast:" header is dropped because
+ * the panel has its own heading.
  */
-internal fun liveHudWeatherLines(snapshot: WeatherSnapshot): List<String> {
+internal fun liveHudWeatherLines(
+    snapshot: WeatherSnapshot,
+    today: LocalDate = LocalDate.now(),
+): List<String> {
     val current = snapshot.current
         .lineSequence()
         .firstOrNull { it.isNotBlank() }
@@ -97,6 +108,17 @@ internal fun liveHudWeatherLines(snapshot: WeatherSnapshot): List<String> {
         .orEmpty()
     val days = snapshot.forecast
         .filterNot { it.contains("forecast", ignoreCase = true) }
-        .take(2)
-    return listOfNotNull(current.takeIf { it.isNotBlank() }) + days
+    val future = days.filter { line -> dayOf(line)?.isAfter(today) ?: true }
+    val chosen = (future.ifEmpty { days }).take(2)
+    return listOfNotNull(current.takeIf { it.isNotBlank() }) + chosen
 }
+
+/** The ISO date a forecast line starts with, when it has one. */
+private fun dayOf(line: String): LocalDate? {
+    val prefix = line.take(10)
+    if (!prefix.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return null
+    return runCatching { LocalDate.parse(prefix) }.getOrNull()
+}
+
+internal fun liveHudWeatherStale(snapshot: WeatherSnapshot, nowMillis: Long): Boolean =
+    nowMillis - snapshot.fetchedAtMillis > WEATHER_STALE_MILLIS

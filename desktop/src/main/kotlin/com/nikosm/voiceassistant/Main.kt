@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,6 +69,7 @@ import javax.swing.KeyStroke
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -257,12 +259,19 @@ fun main(args: Array<String>) {
         windowAvailable = windowAvailable,
     )
 
-    fun handleTrayAction(action: TrayAction, onOpen: () -> Unit, onSettings: () -> Unit, onQuit: () -> Unit) {
+    fun handleTrayAction(
+        action: TrayAction,
+        onOpen: () -> Unit,
+        onLiveHud: () -> Unit,
+        onSettings: () -> Unit,
+        onQuit: () -> Unit,
+    ) {
         when (action) {
             TrayAction.LISTEN ->
                 if (service.handsFreeMode.value) service.stopVadListening() else service.startVadListening()
             TrayAction.MUTE -> service.toggleMicMute()
             TrayAction.OPEN -> onOpen()
+            TrayAction.LIVE_HUD -> onLiveHud()
             TrayAction.SETTINGS -> onSettings()
             TrayAction.QUIT -> {
                 service.shutdown()
@@ -281,7 +290,9 @@ fun main(args: Array<String>) {
 
         val tray = AwtTray(
             state = { trayState(windowAvailable = false) },
-            onAction = { action -> handleTrayAction(action, onOpen = {}, onSettings = {}, onQuit = { exitProcess(0) }) },
+            onAction = { action ->
+                handleTrayAction(action, onOpen = {}, onLiveHud = {}, onSettings = {}, onQuit = { exitProcess(0) })
+            },
             logger = appEnv.logger,
         )
         if (tray.install()) {
@@ -377,7 +388,15 @@ fun main(args: Array<String>) {
         var liveHudAlwaysOnTop by remember { mutableStateOf(settingsManager.getLiveHudAlwaysOnTop()) }
         var hudSpaceHeld by remember { mutableStateOf(false) }
         var hudSpacePushToTalk by remember { mutableStateOf(false) }
+        var hudChromeVisible by remember { mutableStateOf(true) }
+        var hudLastActivityAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
         var mainWindow by remember { mutableStateOf<ComposeWindow?>(null) }
+
+        /** Any pointer movement or key press in the HUD brings its chrome back. */
+        fun wakeHudChrome() {
+            hudLastActivityAt = System.currentTimeMillis()
+            hudChromeVisible = true
+        }
 
         /** Remember where the HUD was left, if it is in a state worth restoring. */
         fun saveLiveHudGeometryNow() {
@@ -398,6 +417,7 @@ fun main(args: Array<String>) {
                 }
             }
             hudSpaceHeld = false
+            hudChromeVisible = true
             saveLiveHudGeometryNow()
             liveHudOpen = false
         }
@@ -513,6 +533,7 @@ fun main(args: Array<String>) {
                                     windowState.isMinimized = false
                                     windowState.placement = WindowPlacement.Floating
                                 },
+                                onLiveHud = { liveHudOpen = true },
                                 onSettings = {
                                     settingsPersonaRequest = null
                                     settingsOpen = true
@@ -648,6 +669,7 @@ fun main(args: Array<String>) {
                 icon = remember { windowIcon() },
                 alwaysOnTop = liveHudAlwaysOnTop,
                 onPreviewKeyEvent = { event ->
+                    if (event.type == KeyEventType.KeyDown) wakeHudChrome()
                     val shortcut = liveHudShortcutFor(
                         key = event.key,
                         isKeyDown = event.type == KeyEventType.KeyDown,
@@ -704,6 +726,47 @@ fun main(args: Array<String>) {
                     }
                 },
             ) {
+                // Cinema mode: in fullscreen the chrome fades after four idle seconds and the
+                // cursor hides; pointer movement or any key wakes both. Windowed mode always
+                // keeps its chrome, because there is no immersive surface to protect.
+                LaunchedEffect(liveHudWindowState.placement) {
+                    while (true) {
+                        delay(500)
+                        hudChromeVisible = liveHudChromeVisible(
+                            isFullscreen = liveHudWindowState.placement == WindowPlacement.Fullscreen,
+                            idleMillis = System.currentTimeMillis() - hudLastActivityAt,
+                        )
+                    }
+                }
+                DisposableEffect(window) {
+                    val motion = object : java.awt.event.MouseMotionAdapter() {
+                        override fun mouseMoved(e: java.awt.event.MouseEvent?) = wakeHudChrome()
+                        override fun mouseDragged(e: java.awt.event.MouseEvent?) = wakeHudChrome()
+                    }
+                    window.addMouseMotionListener(motion)
+                    onDispose { window.removeMouseMotionListener(motion) }
+                }
+                val blankCursor = remember {
+                    Toolkit.getDefaultToolkit().createCustomCursor(
+                        java.awt.image.BufferedImage(
+                            1,
+                            1,
+                            java.awt.image.BufferedImage.TYPE_INT_ARGB,
+                        ),
+                        java.awt.Point(0, 0),
+                        "celeste-hidden",
+                    )
+                }
+                LaunchedEffect(hudChromeVisible, liveHudWindowState.placement) {
+                    window.cursor = if (
+                        liveHudWindowState.placement == WindowPlacement.Fullscreen && !hudChromeVisible
+                    ) {
+                        blankCursor
+                    } else {
+                        java.awt.Cursor.getDefaultCursor()
+                    }
+                }
+
                 // M20: the HUD's own frame budget. A focused window animates at 30 fps and an
                 // unfocused one at 10; minimising freezes it. The focus flag is also part of the
                 // reply-notification set, so it is reported to the service in the same listener.
@@ -752,6 +815,7 @@ fun main(args: Array<String>) {
                         isFocused = liveHudFocused,
                         isMinimized = liveHudWindowState.isMinimized,
                         alwaysOnTop = liveHudAlwaysOnTop,
+                        chromeVisible = hudChromeVisible,
                         onToggleFullscreen = { toggleLiveFullscreen() },
                         onToggleAlwaysOnTop = {
                             val next = !liveHudAlwaysOnTop

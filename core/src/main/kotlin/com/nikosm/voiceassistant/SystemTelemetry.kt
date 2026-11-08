@@ -18,11 +18,17 @@ data class HostTelemetry(
     val gpuPercent: Float? = null,
     val gpuTempC: Float? = null,
     val systemTempC: Float? = null,
+    /** The GPU's dedicated memory, as the kernel reports it. Bytes, not rounded by the driver. */
+    val vramUsedBytes: Long? = null,
+    val vramTotalBytes: Long? = null,
+    val gpuFanRpm: Float? = null,
+    val gpuPowerW: Float? = null,
 ) {
     /** True when at least one reading exists; a panel with nothing to say stays hidden. */
     val hasValues: Boolean
         get() = cpuPercent != null || loadAverage1m != null || cpuTempC != null ||
-            memoryPercent != null || gpuPercent != null || gpuTempC != null || systemTempC != null
+            memoryPercent != null || gpuPercent != null || gpuTempC != null || systemTempC != null ||
+            vramUsedBytes != null || vramTotalBytes != null || gpuFanRpm != null || gpuPowerW != null
 }
 
 /**

@@ -3,6 +3,7 @@ package com.nikosm.voiceassistant
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -170,25 +171,66 @@ class LiveHudTest {
 
     @Test
     fun `the host panel formats what it has and omits what it does not`() {
-        assertEquals("an empty reading hides the panel", emptyList<String>(), liveHudTelemetryLines(HostTelemetry()))
+        assertEquals("an empty reading hides the panel", emptyList<TelemetryRow>(), liveHudTelemetryRows(HostTelemetry()))
 
-        assertEquals(
-            listOf("CPU  42% · 61°C", "GPU  17% · 48°C", "RAM 63% · LOAD 1.2 · SYS 34°C"),
-            liveHudTelemetryLines(
-                HostTelemetry(
-                    cpuPercent = 42.4f,
-                    cpuTempC = 61.2f,
-                    gpuPercent = 17f,
-                    gpuTempC = 48f,
-                    memoryPercent = 63f,
-                    loadAverage1m = 1.22f,
-                    systemTempC = 34f,
-                )
+        val rows = liveHudTelemetryRows(
+            HostTelemetry(
+                cpuPercent = 42.4f,
+                cpuTempC = 61.2f,
+                gpuPercent = 17f,
+                gpuTempC = 48f,
+                gpuFanRpm = 797f,
+                gpuPowerW = 9f,
+                memoryPercent = 63f,
+                loadAverage1m = 1.22f,
+                systemTempC = 34f,
+                vramUsedBytes = 781_213_696,
+                vramTotalBytes = 12_868_124_672,
             ),
+            modelName = "[Box] qwen3:8b",
         )
+        assertEquals(
+            listOf(
+                "CPU  42% · 61°C",
+                "GPU  17% · 48°C · 9 W · 797 rpm",
+                "RAM 63% · LOAD 1.2 · SYS 34°C",
+                "VRAM 6% (0.7/12.0 GB)",
+                "MODEL qwen3:8b",
+            ),
+            rows.map { it.text },
+        )
+
         // The first CPU sample has no percentage; its temperature still earns a row, and a machine
         // without a GPU sensor has no GPU row at all rather than a zero.
-        assertEquals(listOf("CPU  38°C"), liveHudTelemetryLines(HostTelemetry(cpuTempC = 38f)))
-        assertEquals(listOf("GPU  29°C"), liveHudTelemetryLines(HostTelemetry(gpuTempC = 29f)))
+        assertEquals(listOf("CPU  38°C"), liveHudTelemetryRows(HostTelemetry(cpuTempC = 38f)).map { it.text })
+        assertEquals(listOf("GPU  29°C"), liveHudTelemetryRows(HostTelemetry(gpuTempC = 29f)).map { it.text })
+    }
+
+    @Test
+    fun `only the temperature segment carries a warning tone`() {
+        assertEquals(TelemetryTone.NORMAL, liveHudTemperatureTone(74.9f))
+        assertEquals(TelemetryTone.WARN, liveHudTemperatureTone(75f))
+        assertEquals(TelemetryTone.WARN, liveHudTemperatureTone(84.9f))
+        assertEquals(TelemetryTone.HOT, liveHudTemperatureTone(85f))
+
+        val row = liveHudTelemetryRows(HostTelemetry(cpuPercent = 42f, cpuTempC = 90f)).single()
+        assertEquals(
+            listOf(TelemetryTone.NORMAL, TelemetryTone.NORMAL, TelemetryTone.NORMAL, TelemetryTone.HOT),
+            row.segments.map { it.tone },
+        )
+    }
+
+    @Test
+    fun `the model label drops the routing prefix and keeps an empty one empty`() {
+        assertEquals("qwen3:8b", liveHudModelLabel("[Box] qwen3:8b"))
+        assertEquals("qwen3:8b", liveHudModelLabel("qwen3:8b"))
+        assertNull(liveHudModelLabel("   "))
+    }
+
+    @Test
+    fun `cinema mode hides the chrome only in fullscreen after the idle window`() {
+        assertTrue(liveHudChromeVisible(isFullscreen = false, idleMillis = Long.MAX_VALUE))
+        assertTrue(liveHudChromeVisible(isFullscreen = true, idleMillis = LIVE_HUD_CHROME_IDLE_MILLIS - 1))
+        assertFalse(liveHudChromeVisible(isFullscreen = true, idleMillis = LIVE_HUD_CHROME_IDLE_MILLIS))
     }
 }

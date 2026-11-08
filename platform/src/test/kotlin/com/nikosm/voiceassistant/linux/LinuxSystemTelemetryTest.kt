@@ -46,10 +46,16 @@ class LinuxSystemTelemetryTest {
         assertEquals(1.22f, parseLoadAverage1m("1.22 1.18 0.79 2/1672 551401")!!, 0f)
         assertEquals(38.375f, parseMilliCelsius("38375")!!, 0f)
         assertEquals(11f, parsePercent("11\n")!!, 0f)
+        assertEquals(12_868_124_672L, parseVramBytes("12868124672\n"))
+        assertEquals(797f, parseFanRpm("797")!!, 0f)
+        assertEquals("microwatts become watts", 9f, parsePowerWatts("9000000")!!, 0f)
         assertNull("a zero sensor reading is absent, not 0 °C", parseMilliCelsius("0"))
         assertNull("an absurd temperature is not a temperature", parseMilliCelsius("999999"))
         assertNull(parseLoadAverage1m("not a load"))
         assertNull(parsePercent("-4"))
+        assertNull(parseVramBytes("-1"))
+        assertNull(parseFanRpm("spinning"))
+        assertNull(parsePowerWatts("-5"))
     }
 
     @Test
@@ -62,8 +68,13 @@ class LinuxSystemTelemetryTest {
         val sys = Files.createDirectories(temp.root.toPath().resolve("sys"))
         writeHwmon(sys, "hwmon3", "zenpower", "61000")
         writeHwmon(sys, "hwmon4", "nct6687", "34000")
+        writeHwmon(sys, "hwmon5", "amdgpu", "48000")
+        Files.writeString(sys.resolve("class/hwmon/hwmon5/fan1_input"), "797\n")
+        Files.writeString(sys.resolve("class/hwmon/hwmon5/power1_average"), "9000000\n")
         val gpu = Files.createDirectories(sys.resolve("class/drm/card1/device"))
         Files.writeString(gpu.resolve("gpu_busy_percent"), "17\n")
+        Files.writeString(gpu.resolve("mem_info_vram_used"), "805306368\n")
+        Files.writeString(gpu.resolve("mem_info_vram_total"), "12884901888\n")
 
         val telemetry = LinuxSystemTelemetry(proc, sys)
 
@@ -74,7 +85,11 @@ class LinuxSystemTelemetryTest {
         assertEquals(61f, first.cpuTempC!!, 0f)
         assertEquals(34f, first.systemTempC!!, 0f)
         assertEquals(17f, first.gpuPercent!!, 0f)
-        assertNull("this fabricated machine has no GPU sensor", first.gpuTempC)
+        assertEquals(48f, first.gpuTempC!!, 0f)
+        assertEquals(805_306_368L, first.vramUsedBytes)
+        assertEquals(12_884_901_888L, first.vramTotalBytes)
+        assertEquals(797f, first.gpuFanRpm!!, 0f)
+        assertEquals(9f, first.gpuPowerW!!, 0f)
 
         Files.writeString(proc.resolve("stat"), "cpu  200 0 200 1600 0 0 0 0 0 0\n")
         val second = telemetry.sample()

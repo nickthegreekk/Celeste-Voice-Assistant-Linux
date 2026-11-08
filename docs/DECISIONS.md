@@ -1990,8 +1990,25 @@ the user chose, not a model-initiated tool call — the same distinction the MCP
 toggle persists. HUD geometry is saved in dp (size and position), and a saved position that no
 connected screen contains falls back to the monitor under the cursor rather than opening off-screen.
 
+**The panel shows VRAM and the model, and colours only the temperature.** `mem_info_vram_used/total`
+is the model's actual memory pressure; the active persona supplies the model name, so neither adds
+a call. Temperature tone (amber ≥ 75 °C, red ≥ 85 °C) is attached to the segment rather than the
+row so a hot GPU is legible without turning the whole line into an alarm. Fan rpm and board power
+join the GPU row because the driver publishes them and the row had space.
+
+**Cinema mode is opt-in by entering fullscreen, not a setting.** In fullscreen the chrome fades
+after four idle seconds and the cursor hides; any pointer movement or key press restores them.
+Rejected: a persistent setting (the immersive surface is the point of fullscreen), and removing the
+chrome from the layout (the nebula would resize under the user each time). Windowed mode keeps its
+chrome unconditionally.
+
+**The tray gains Live HUD.** It follows the Open/Settings `windowAvailable` rule: a headless run
+has no window, so the item is absent rather than dead. Weather keeps its last reading and marks it
+`STALE` after 30 minutes instead of hiding on a transient failure, and the forecast skips today
+when the server dates it — the current line already describes today.
+
 → PLAN.md §10/M20 follow-up; `SystemTelemetry.kt`, `LinuxSystemTelemetry.kt`, `Weather.kt`,
-`LiveHud.kt`, `Main.kt`, `SettingsManager.kt`, `SettingsScreens.kt`
+`LiveHud.kt`, `Main.kt`, `Tray.kt`, `SettingsManager.kt`, `SettingsScreens.kt`
 
 ## 2026-11-08 — Placeholder addresses use the documentation range
 
