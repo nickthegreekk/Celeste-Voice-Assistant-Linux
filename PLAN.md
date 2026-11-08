@@ -298,7 +298,7 @@ seeded template only exists on the second.
 **Every URL in `:core`, and what makes it safe (2026-10-16).** The record the audit checks against.
 AGENTS.md §5 requires that no network call fires without a user action, and the rule is enforced by
 grepping rather than by remembering — so the grep's output belongs somewhere a change to any line can
-be checked against. Twenty-one distinct URLs; the file and line are where each is written.
+be checked against. Twenty-two distinct URLs; the file and line are where each is written.
 
 | URL | Where | What makes it safe |
 |---|---|---|
@@ -308,16 +308,17 @@ be checked against. Twenty-one distinct URLs; the file and line are where each i
 | `https://generativelanguage.googleapis.com` | `Models.kt:922` | [1] |
 | `https://api.cline.bot/api/v1` | `Models.kt:923` | [1], and its branch in `fetchCloudModels` uses a static list — it never opens a socket at all |
 | `http://0.0.0.0:11434/v1` | `Models.kt:924` | [1]. The `"OpenAI-Compatible"` template, and the entry the second §5 violation hid behind: it has an empty key and `icon == "C"`, which is what the old kind-based guard tested. |
-| `https://generativelanguage.googleapis.com/v1beta/models` | `AssistantService.kt:2856` | [1] — built inside `fetchCloudModels` from a configured provider's `baseUrl` and key |
-| `https://openrouter.ai/api/v1/models` | `AssistantServiceChat.kt:2120` | **No automatic caller at all.** `syncOpenRouterPricing` is reached only from Settings' "sync prices" button. Was called from `start()` until 2026-10-16. |
+| `https://generativelanguage.googleapis.com/v1beta/models` | `AssistantService.kt:3366` | [1] — built inside `fetchCloudModels` from a configured provider's `baseUrl` and key |
+| `https://openrouter.ai/api/v1/models` | `AssistantServiceChat.kt:2620` | **No automatic caller at all.** `syncOpenRouterPricing` is reached only from Settings' "sync prices" button. Was called from `start()` until 2026-10-16. |
 | `https://github.com/nickthegreekk/Celeste-Voice-Assistant-Linux` | `AppInfo.kt` | [5] |
 | `https://api.github.com/repos/nickthegreekk/Celeste-Voice-Assistant-Linux/releases/latest` | `UpdateCheck.kt` | [4] |
-| `http://0.0.0.0:7860` | `AssistantService.kt:1191` | **The seeded A1111 default, and it is inert.** Reached only by an image generation the user starts; the periodic health check walks `_ollamaBaseUrls` and `_serverBases` and never `_imageGenBases`, and the only image-gen probe is `forceCheckHealth(…, true)` from a Settings button. Worth its own row precisely because it looks like the `11434` one. |
-| `http://192.168.1.10:11434` | `WelcomeScreen.kt:94` | [2] |
-| `http://192.168.1.10:8080` | `SettingsScreens.kt:1388` | [2] |
-| `http://192.168.1.10:8880` | `WelcomeScreen.kt:152`, `SettingsScreens.kt:1765` | [2] |
-| `https://192.168.1.10:8882` | `SettingsScreens.kt:1427` | [2] |
-| `http://0.0.0.0:11434/v1/models` | `AssistantService.kt:2802` | [3] — the KDoc on `isUserConfigured()` naming the address the second violation called. Found by running `tools/network-audit.sh`, which is the argument for having it: a URL in a *comment* is still a URL literal, and the audit cannot tell one from a fetch target without a human saying so. Which is the right division — the script finds them, the table says what they are. |
+| `http://0.0.0.0:7860` | `AssistantService.kt:1494` | **The seeded A1111 default, and it is inert.** Reached only by an image generation the user starts; the periodic health check walks `_ollamaBaseUrls` and `_serverBases` and never `_imageGenBases`, and the only image-gen probe is `forceCheckHealth(…, true)` from a Settings button. Worth its own row precisely because it looks like the `11434` one. |
+| `http://192.0.2.10:11434` | `WelcomeScreen.kt:94` | [2] — moved to the documentation range by the 0.2.7 m1 sync (upstream `99155cf`); previously `192.168.1.10` |
+| `http://192.168.1.10:8080` | `SettingsScreens.kt:1825` | [2] |
+| `http://192.0.2.10:8880` | `WelcomeScreen.kt:152` | [2] — the same 0.2.7 sync; the Settings example still uses a private-range placeholder |
+| `http://192.168.1.10:8880` | `SettingsScreens.kt:2202` | [2] |
+| `https://192.168.1.10:8882` | `SettingsScreens.kt:1864` | [2] |
+| `http://0.0.0.0:11434/v1/models` | `AssistantService.kt:3312` | [3] — the KDoc on `isUserConfigured()` naming the address the second violation called. Found by running `tools/network-audit.sh`, which is the argument for having it: a URL in a *comment* is still a URL literal, and the audit cannot tell one from a fetch target without a human saying so. Which is the right division — the script finds them, the table says what they are. |
 | `http://host:7860`, `http://host:7860/` | `ServerIdentity.kt:84` | [3] |
 | `http://host:8880`, `http://host:8880/`, `http://host:8880//` | `AssistantServiceGateway.kt:130-131` | [3] |
 
