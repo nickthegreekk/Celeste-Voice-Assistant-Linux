@@ -24,5 +24,5 @@ plugins {
 
 allprojects {
     group = "com.nikosm.voiceassistant"
-    version = "0.2.7"
+    version = "0.2.8"
 }

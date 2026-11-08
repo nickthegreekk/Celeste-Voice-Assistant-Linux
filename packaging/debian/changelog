@@ -1,3 +1,21 @@
+celeste-linux (0.2.8) unstable; urgency=medium
+
+  * Room context: a room turn now uses the same injection point single chat
+    and voice use, so each speaker brings its own lorebooks and skill/lorebook
+    placeholders resolve there too. Memory stays excluded by design.
+  * Live HUD desktop pass: centred controls; persona switcher; open-main
+    button; always-on-top; remembered size and position; opens on the monitor
+    under the cursor; Space push-to-talk and M/H/S toggles; a tray Live HUD
+    item; cinema mode fades the chrome and cursor in fullscreen.
+  * HOST panel: CPU/GPU/RAM load, VRAM, temperatures (amber/red thresholds),
+    fan rpm, board power and the active model, read locally from /proc and
+    /sys.
+  * Weather panel: opt-in, fed by a configured MCP server, refreshed every 15
+    minutes, with a stale marker and the forecast's today skipped.
+  * Version bumped to 0.2.8.
+
+ -- Nikos <nikos@localhost>  Sun, 08 Nov 2026 20:23:11 +0200
+
 celeste-linux (0.2.7) unstable; urgency=medium
 
   * Live HUD: a second, full-screen-capable window with an audio-reactive
