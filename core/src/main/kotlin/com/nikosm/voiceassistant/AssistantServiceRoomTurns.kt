@@ -336,18 +336,22 @@ internal suspend fun AssistantService.runRoomTurn(
     val transcript = _roomMessages.value
     val turnContext = TurnContext(
         history = roomHistoryAsChatMessages(transcript, persona.name),
-        // Skills (Q1/Q7): the SAME injection point single-chat and voice use — rooms are
-        // simply another way of talking TO a persona, so a persona must not behave
-        // differently here (Q7). Matched against the user's OWN last message in the
-        // transcript, never against roomTurnInstruction: that is a fixed internal
-        // instruction issued to every member of every round, so matching against it would
-        // make every skill with a common-word trigger fire on every turn in every room.
-        // The user's message still reads naturally to a human, so the text flow and the
-        // room flow fire on the same words.
+        // Context (Q1/Q7, M18): the SAME one-turn injection point single-chat and voice use
+        // — rooms are simply another way of talking TO a persona, so a persona must not
+        // behave differently here (Q7). It carries the matched skills, the persona's
+        // activated lorebooks, and the placeholder resolution both need. Matched against the
+        // user's OWN last message in the transcript, never against roomTurnInstruction: that
+        // is a fixed internal instruction issued to every member of every round, so matching
+        // against it would make every skill with a common-word trigger fire on every turn in
+        // every room. The user's message still reads naturally to a human, so the text flow
+        // and the room flow fire on the same words. Memory stays out by construction:
+        // `isSingleChat` is false in a room, which is the exclusion M10 recorded.
         systemPromptSuffix = roomSystemPromptSuffix(room, persona),
         sink = RoomTurnSink(this, room.id, persona.name)
     ).let { base ->
-        latestUserTurnText(transcript)?.let { base.withSkills(it, persona, _skills.value) } ?: base
+        latestUserTurnText(transcript)?.let { userText ->
+            turnContextWithContext(userText, persona, base.history.orEmpty(), base)
+        } ?: base
     }
     val startTime = System.currentTimeMillis()
 

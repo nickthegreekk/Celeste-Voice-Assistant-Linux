@@ -61,7 +61,7 @@ which is what the group split existed to express.
 | File | Lines | Taken |
 |---|---:|---|
 | `AssistantServiceSpontaneous.kt` | 648 | M1, commit `fe584ad0` |
-| `AssistantServiceRoomTurns.kt` | 671 | M1, commit `fe584ad0` |
+| `AssistantServiceRoomTurns.kt` | 671 | M1, commit `fe584ad0` — demoted 2026-11-08, see *Demotions* |
 | `AssistantServiceImageGen.kt` | 370 | M1, commit `fe584ad0` |
 | `AssistantServiceComfy.kt` | 317 | M1, commit `fe584ad0` |
 | `AssistantServiceRooms.kt` | 284 | M1, commit `fe584ad0` |
@@ -71,8 +71,10 @@ which is what the group split existed to express.
 3,030 + 2,388 = 5,418 across thirteen source files, which is PLAN.md §7's 4,434 plus `Models.kt`,
 which §7 counted separately as ADAPT.
 
-**All six are still byte-identical to upstream**, `--check` covers them, and nothing in this port
-edits them. That constraint is not decorative — it is what decided two things in M1, both recorded
+**Five of the six are still byte-identical to upstream**; `AssistantServiceRoomTurns.kt` was
+demoted for one line on 2026-11-08 (see *Demotions*). `--check` covers the remaining five, and
+nothing else in this port edits them. That constraint is not decorative — it is what decided two
+things in M1, both recorded
 below and in `docs/DECISIONS.md`: `AssistantService.cacheDir` is a `java.io.File` rather than a
 `Path`, because `AssistantServiceComfy.kt` builds `File(cacheDir, …)` and calls `renameTo` on the
 result; and seam 10 exists in M1 at all, because `AssistantServiceSpontaneous.kt` calls
@@ -669,7 +671,9 @@ A **COPY** file must never be edited quietly. If one has to change, all three of
 2. Remove it from `COPY_SOURCES` in `tools/sync-from-android.sh`.
 3. Add a row below saying what changed and why.
 
-*None yet.*
+| File | Verdict | What changed | Why |
+|---|---|---|---|
+| `AssistantServiceRoomTurns.kt` | COPY → PORT+ (2026-11-08) | The room turn's one context line now calls `turnContextWithContext(userText, persona, base.history.orEmpty(), base)` instead of the pure `withSkills(...)`. | Rooms are another way of talking TO a persona (Q7), so a speaker must bring the same skills, lorebooks and placeholder resolution into a room as into text and voice. `withSkills` is pure by design — the byte-identical `SkillMatchingTest` calls it directly — and has no access to `_lorebooks` or settings; the shared injection point does. Memory stays excluded by `isSingleChat`. See PLAN.md §10's room-slice note and docs/DECISIONS.md, 2026-11-08. |
 
 ## Borrowed-declaration removals
 

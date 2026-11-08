@@ -1936,6 +1936,32 @@ the visual gain is a display choice.
 
 → PLAN.md §10/M20; `LiveHud.kt`, `NebulaShader.kt`, `docs/RELEASE-0.2.7.md`, `README.md`
 
+## 2026-11-08 — The room turn uses the shared context injection point
+
+The M18 room slice was deferred because the room call site lives in a COPY file and the pure
+`withSkills` helper it calls cannot see the lorebook library or settings. That left rooms
+skill-only while text and voice carried skills, lorebooks and the placeholder resolution the
+injected text needs.
+
+**Decided: demote `AssistantServiceRoomTurns.kt` COPY→PORT+ for one line.** The room turn now
+calls `turnContextWithContext`, the same injection point text and voice use, with the room history
+as `recent`. Rejected: enriching inside `performCloudChat`/`performDirectOllamaChat` when the turn
+has a room sink — it keeps the COPY file byte-identical but hides a room-only rule in generic chat
+code and must recover the user's text from labeled history; and a global/ambient service lookup
+inside `withSkills`, which would make a pure, byte-identical test's helper depend on process state.
+
+**Memory stays out.** `turnContextWithContext` gates it on `isSingleChat`, which is false in a room;
+that is M10's recorded exclusion ("a room and a gateway turn never carry the notes"), and a persona
+can quote a private note into a group transcript where every member sees it. A per-persona opt-in
+is the shape a later request would take; it is not in this slice.
+
+**Context chips are not shown in rooms yet.** A round has no single user bubble to hang them on,
+and `RoomTurnSink`/`RoomMessage` are not the single-chat transcript; `usedContext` is computed and
+unused there. Rejected: repeating the same ledger under every persona reply.
+
+→ PLAN.md §10/M18 (the room-slice note after M20); `AssistantServiceRoomTurns.kt`,
+`AssistantServiceContext.kt`, `RoomContextInjectionTest.kt`, `docs/PROVENANCE.md` *Demotions*
+
 ## 2026-11-08 — Placeholder addresses use the documentation range
 
 The 0.2.7 m1 sync moved `WelcomeScreen.kt`'s example addresses to `192.0.2.10`, but the ported

@@ -76,7 +76,6 @@ COPY_SOURCES=(
   "m0|Models.kt"
   "m1|AssistantServiceComfy.kt"
   "m1|AssistantServiceRooms.kt"
-  "m1|AssistantServiceRoomTurns.kt"
   "m1|AssistantServiceSpontaneous.kt"
   "m1|AssistantServiceImageGen.kt"
   "m1|TurnSink.kt"
@@ -164,6 +163,10 @@ PORT_SOURCES=(
   "FullScreenImageViewer.kt"
   # M5: the skills screens, whole. ADAPT by verdict and unchanged in fact — it named no Android type.
   "SkillScreens.kt"
+  # Demoted from COPY on 2026-11-08: the room turn now calls `turnContextWithContext` so a
+  # speaker brings its lorebooks and placeholder resolution into a room, not just skills.
+  # Recorded in PLAN.md §7, docs/DECISIONS.md and docs/PROVENANCE.md's Demotions section.
+  "AssistantServiceRoomTurns.kt"
 )
 
 # GROUP|label|source|destination

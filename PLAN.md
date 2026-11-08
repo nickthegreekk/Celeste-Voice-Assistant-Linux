@@ -520,7 +520,7 @@ edits, **PORT+** = real work but the logic survives, **NEW** = new implementatio
 | `ChatComponents.kt` | 887 | ADAPT | Share sheet to `--send-text`/clipboard; Coil file models unchanged |
 | `ModelCatalog.kt` | 708 | **COPY** | Pure |
 | `SkillScreens.kt` | 696 | ADAPT | Compose only |
-| `AssistantServiceRoomTurns.kt` | 671 | **COPY** | Pure |
+| `AssistantServiceRoomTurns.kt` | 671 | PORT+ | **Demoted from COPY 2026-11-08**: the room turn's one context line now calls `turnContextWithContext`, so a speaker brings skills, lorebooks and placeholder resolution into a room; memory stays excluded by `isSingleChat`. See the room-slice note in §10 and `docs/PROVENANCE.md` *Demotions* |
 | `AssistantServiceGateway.kt` | 655 | ADAPT | TOFU cert store to a file (seam 14) |
 | `AssistantServiceSpontaneous.kt` | 648 | **COPY** | Pure |
 | `CelestialHud.kt` | 620 | ADAPT | Compose drawing; becomes the voice screen's state indicator |
@@ -551,7 +551,7 @@ edits, **PORT+** = real work but the logic survives, **NEW** = new implementatio
 | `CelesteTileService.kt` | 79 | NEW | Tray item (seam 11) |
 | `ImageWorkflowImport.kt` | 63 | ADAPT | File dialog instead of SAF |
 
-Totals: **12 files / 4,434 lines copied verbatim**, 26 files adapted, 8 files rewritten.
+Totals: **11 files / 3,763 lines copied verbatim**, 27 files adapted, 8 files rewritten.
 
 ### 7a. Arrival order, and one measurement correction (2026-10-15)
 
@@ -2298,9 +2298,10 @@ messages. Regex and RAG activation are out of v1. Caps: 100 entries per book, 2,
 entry, 8,000 injected characters per turn. Injection is a labelled **user-authored context** block
 after the persona/system prompt, in library and entry order; it is not an instruction channel and
 cannot displace the system prompt. Deleting a book prunes persona references. The library and the
-references travel in the backup with defaults, so old backups decode. **Rooms keep their existing
-skill-only injection in v1**: `AssistantServiceRoomTurns.kt` is a COPY file, so the room call site
-cannot grow the lorebook path; a room slice needs a non-COPY extension and is deferred. Acceptance:
+references travel in the backup with defaults, so old backups decode. **Rooms carry the same
+injection since 2026-11-08**: `AssistantServiceRoomTurns.kt` was demoted COPY→PORT+ for a one-line
+change, and each speaker now activates its own enabled books through the shared
+`turnContextWithContext` point (see the room-slice note after M20). Acceptance:
 a keyword fires only inside its window; ALWAYS always fires; disabled entry/book/persona references
 never fire; case sensitivity and scan depth hold; the block is capped; a deleted book leaves no
 enabled-but-missing row.
@@ -2337,12 +2338,12 @@ the application eating it. `{{model_name}}` is the effective model with a `[Serv
 back to the word "user"; the nickname travels in the backup as `userNickname`, defaulted so older
 backups decode. Resolution covers the direct-Ollama streaming builder, `buildCloudRequest` and the
 scheduled-skill call: all three pass one `PlaceholderValues` built from the persona, the clock and
-settings, and `turnContextWithContext` resolves skill and lorebook text with the same values. Not
-covered in v1: the Voice Gateway assembles its own prompt, memory text is not resolved, rooms keep
-their COPY-file skill-only path (so a room turn does not resolve skill placeholders until the
-deferred room slice), and the spontaneous-turn call is also a COPY file
+settings, and `turnContextWithContext` resolves skill and lorebook text with the same values.
+**Rooms joined this point on 2026-11-08** (the one-line demotion), so a room turn resolves skill
+and lorebook placeholders too. Not covered in v1: the Voice Gateway assembles its own prompt,
+memory text is not resolved, and the spontaneous-turn call is a COPY file
 (`AssistantServiceSpontaneous.kt`); making it resolve would be a recorded demotion, so it is left
-byte-identical and deferred with the room slice. Acceptance: every key and alias resolves; an unknown
+byte-identical. Acceptance: every key and alias resolves; an unknown
 key survives; null values leave a stored prompt byte-identical; the persona prompt, a skill and a
 lorebook entry in one turn agree on the nickname; the nickname round-trips through a backup.
 
@@ -2361,8 +2362,8 @@ offered the tool rather than offered one that always fails. The audit is
 `screen-capture-audit.jsonl` in the state directory: the question, the outcome and the capture
 size, never the image or description. A failed capture, a missing tool, an oversized PNG and a
 vision model that returns nothing are sentences the model can report, not crashes. **Rooms are
-not covered in v1**: the room turn path is a COPY file and carries no tool loop, so the deferred
-room slice that brings lorebooks and placeholders there should carry this too.
+not covered**: the room turn path carries no tool loop, and a room has no single user to answer
+the per-capture prompt, so `look_at_screen` is not offered there.
 Acceptance: OFF offers no declaration and enters no loop; ASK offers the tool only with a direct
 Ollama vision target; a refusal and a timeout capture nothing and record which they were; an
 approved call captures once, describes with the same question the user approved, frames the
@@ -2405,8 +2406,8 @@ the Celestial UI is byte-identical in behaviour; `AudioEnvelopeTest` covers the 
 malformed WAVs and `SpeechAmplitudeTest` covers the local/replay/stop wiring. The window is also reachable from
 View → Live HUD (Ctrl+Shift+L) and from `--live` at launch, so a desktop shortcut or hotkey can
 open it directly; `--live --listen` is the already-listening pair. **Scope, stated:** the Live HUD
-shows the single-chat persona surface; rooms keep their own screen in v1, the same deferred room
-slice that carries tools, lorebooks and prompt placeholders there.
+shows the single-chat persona surface; rooms keep their own screen in v1. Rooms do now carry
+lorebooks and prompt placeholders (2026-11-08); tools and the HUD remain out of the room path.
 
 **M20 follow-up, 2026-11-02 — thinking is requested for models that can think (0.2.7).** The
 2026-10-31 placement fix moved `think` to the request root, but the port's DeepSeek-only name list
@@ -2418,6 +2419,21 @@ group was synced to upstream `99155cf`, which made `AssistantServiceSpontaneous.
 again, pulled the Welcome screen's documentation-IP change and moved the pin; `--check` reports no
 drift. `ThinkingFlagPlacementTest` covers name-known, catalog-known, unknown and toggle-off, plus
 the top-level placement.
+
+**Room context slice, 2026-11-08.** M18 left rooms skill-only because the room call site lives in
+`AssistantServiceRoomTurns.kt`, a COPY file, and the pure `withSkills` helper it called had no
+access to the lorebook library or settings. The file was demoted COPY→PORT+ for one line: the room
+turn now calls `turnContextWithContext`, the same injection point text and voice use, passing the
+room history as the recent-context list. A speaker therefore brings its own enabled lorebooks —
+ALWAYS or keyword, against the user's latest message and the last 50 transcript entries — and
+skill/lorebook text resolves `{{...}}` per persona. The persona prompt already resolved there; the
+room preamble stays first and the injected block follows it, both counted by the same budget math.
+Memory stays out: `turnContextWithContext` gates it on `isSingleChat`, which is false in a room —
+M10's exclusion, now reached by the new call path and pinned by `RoomContextInjectionTest`.
+Context-transparency chips are not shown in rooms yet (a round has no single user bubble);
+`usedContext` is computed but unused there. Tools, screen vision and the Live HUD remain out of the
+room path by design. Separately, web search and RAG flags still receive `roomTurnInstruction` as
+their query rather than the user's message — a pre-existing defect, not changed here.
 
 ## 11. Test strategy
 
