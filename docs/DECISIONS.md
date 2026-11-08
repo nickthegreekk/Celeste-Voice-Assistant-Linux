@@ -1962,6 +1962,37 @@ unused there. Rejected: repeating the same ledger under every persona reply.
 → PLAN.md §10/M18 (the room-slice note after M20); `AssistantServiceRoomTurns.kt`,
 `AssistantServiceContext.kt`, `RoomContextInjectionTest.kt`, `docs/PROVENANCE.md` *Demotions*
 
+## 2026-11-08 — The Live HUD's host panel is local, and weather is a configured MCP read
+
+The user asked for a panel showing CPU/GPU/system load and temperatures "at the server the LLM is
+sitting on", plus a live weather forecast. Those are different data problems and they got different
+answers.
+
+**Host telemetry is a local seam, not a network feature.** On this machine the model is local, and
+`/proc` and `/sys` already expose CPU utilisation, memory, load, hwmon temperatures and the amdgpu
+busy percentage, so `SystemTelemetry`/`LinuxSystemTelemetry` reads them with no helper process and
+no new dependency. Rejected: Ollama's `/api/ps` (VRAM and the loaded model, not host load or
+temperature), and a remote metrics endpoint now — the selected shape if a remote model ever needs
+one is a user-configured Netdata/Glances/Prometheus JSON URL, not a second hardcoded address. The
+panel is labelled HOST and reports nothing rather than another machine's numbers.
+
+**Weather is opt-in and uses an MCP server the user already configured.** The endpoint
+`http://100.83.145.46:8000/mcp` publishes `get_athens_weather`, `get_weather(city)`,
+`get_athens_forecast(days)` and `get_forecast(city, days)`; the user selected it in Settings → Live
+HUD. Rejected: a public weather API (an automatic call the user did not configure), a literal URL
+in `:core` (the address belongs to the MCP server configuration), and auto-discovering any MCP
+server with a weather tool (a HUD opening a connection nobody asked for). The HUD calls the
+selected server only while it is open, every 15 minutes, with a manual refresh; the fetch time is
+shown. The per-call trust dialog is bypassed because this is a user-initiated HUD read of a server
+the user chose, not a model-initiated tool call — the same distinction the MCP Test button makes.
+
+**Always-on-top is off by default.** A window that cannot be covered is the user's choice; the
+toggle persists. HUD geometry is saved in dp (size and position), and a saved position that no
+connected screen contains falls back to the monitor under the cursor rather than opening off-screen.
+
+→ PLAN.md §10/M20 follow-up; `SystemTelemetry.kt`, `LinuxSystemTelemetry.kt`, `Weather.kt`,
+`LiveHud.kt`, `Main.kt`, `SettingsManager.kt`, `SettingsScreens.kt`
+
 ## 2026-11-08 — Placeholder addresses use the documentation range
 
 The 0.2.7 m1 sync moved `WelcomeScreen.kt`'s example addresses to `192.0.2.10`, but the ported

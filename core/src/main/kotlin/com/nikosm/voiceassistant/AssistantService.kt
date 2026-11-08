@@ -234,6 +234,12 @@ class AssistantService(
      * is off in settings by default as well.
      */
     internal val screenCapture: ScreenCapture = ScreenCapture.NONE,
+    /**
+     * M20 follow-up: the host's own CPU/GPU/memory readings for the Live HUD. Defaulted to
+     * [SystemTelemetry.NONE] for the same rule as the other platform seams: a test (and a build
+     * without the implementation) reports nothing rather than reading the machine it runs on.
+     */
+    internal val systemTelemetry: SystemTelemetry = SystemTelemetry.NONE,
 ) {
 
     /**

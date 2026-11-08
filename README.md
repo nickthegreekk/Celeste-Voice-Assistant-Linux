@@ -86,6 +86,12 @@ The Live HUD is also under **View → Live HUD** (Ctrl+Shift+L) and in the main 
 it replaced the old Phone mode item — that toggle was inert on Linux because a desktop has no
 earpiece route. Esc leaves fullscreen before a second Esc closes the window.
 
+The HUD remembers its size and position across launches, opens on the monitor under the cursor when
+it has nothing saved, and has an always-on-top toggle. Inside it, **Space** is push-to-talk and bare
+**M**, **H** and **S** toggle mute, hands-free and silence. The right-hand column shows this
+machine's CPU/GPU/RAM load and temperatures; weather is optional, off by default, and reads an MCP
+server you select in **Settings → Live HUD**.
+
 Only one instance runs at a time. While a `--headless` process is up, launching the window says so
 and exits — stop the background process (its tray's Quit, or `systemctl --user stop
 celeste-linux.service` if you enabled the optional unit) before opening the window.

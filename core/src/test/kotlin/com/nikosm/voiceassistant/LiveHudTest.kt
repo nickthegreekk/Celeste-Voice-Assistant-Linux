@@ -1,8 +1,10 @@
 package com.nikosm.voiceassistant
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -137,5 +139,56 @@ class LiveHudTest {
         assertEquals(0.4f, history.at(1), 0.0f)
         assertEquals(0.3f, history.at(2), 0.0f)
         assertEquals(0.2f, history.at(3), 0.0f)
+    }
+
+    // ---- controls and the host panel (2026-11-08) --------------------------------------------
+
+    @Test
+    fun `space is hold-to-talk and bare letters are the toggles`() {
+        assertEquals(
+            LiveHudShortcut.PUSH_TO_TALK_START,
+            liveHudShortcutFor(Key.Spacebar, isKeyDown = true, spaceHeld = false),
+        )
+        assertEquals(
+            LiveHudShortcut.PUSH_TO_TALK_STOP,
+            liveHudShortcutFor(Key.Spacebar, isKeyDown = false, spaceHeld = true),
+        )
+        assertNull(
+            "a held Space does not start a second capture",
+            liveHudShortcutFor(Key.Spacebar, isKeyDown = true, spaceHeld = true),
+        )
+        assertNull(liveHudShortcutFor(Key.Spacebar, isKeyDown = false, spaceHeld = false))
+
+        assertEquals(LiveHudShortcut.TOGGLE_MUTE, liveHudShortcutFor(Key.M, true, false))
+        assertEquals(LiveHudShortcut.TOGGLE_HANDS_FREE, liveHudShortcutFor(Key.H, true, false))
+        assertEquals(LiveHudShortcut.TOGGLE_SILENCE, liveHudShortcutFor(Key.S, true, false))
+        assertNull("a key-up is not a toggle", liveHudShortcutFor(Key.M, isKeyDown = false, spaceHeld = false))
+        assertNull("Ctrl+M belongs to the desktop", liveHudShortcutFor(Key.M, true, false, ctrl = true))
+        assertNull("Shift+M is not ours", liveHudShortcutFor(Key.M, true, false, shift = true))
+        assertNull("Ctrl+Space is not ours", liveHudShortcutFor(Key.Spacebar, true, false, ctrl = true))
+    }
+
+    @Test
+    fun `the host panel formats what it has and omits what it does not`() {
+        assertEquals("an empty reading hides the panel", emptyList<String>(), liveHudTelemetryLines(HostTelemetry()))
+
+        assertEquals(
+            listOf("CPU  42% · 61°C", "GPU  17% · 48°C", "RAM 63% · LOAD 1.2 · SYS 34°C"),
+            liveHudTelemetryLines(
+                HostTelemetry(
+                    cpuPercent = 42.4f,
+                    cpuTempC = 61.2f,
+                    gpuPercent = 17f,
+                    gpuTempC = 48f,
+                    memoryPercent = 63f,
+                    loadAverage1m = 1.22f,
+                    systemTempC = 34f,
+                )
+            ),
+        )
+        // The first CPU sample has no percentage; its temperature still earns a row, and a machine
+        // without a GPU sensor has no GPU row at all rather than a zero.
+        assertEquals(listOf("CPU  38°C"), liveHudTelemetryLines(HostTelemetry(cpuTempC = 38f)))
+        assertEquals(listOf("GPU  29°C"), liveHudTelemetryLines(HostTelemetry(gpuTempC = 29f)))
     }
 }

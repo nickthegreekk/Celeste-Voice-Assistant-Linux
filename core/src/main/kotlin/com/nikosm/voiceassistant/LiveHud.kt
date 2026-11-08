@@ -32,8 +32,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -119,11 +125,15 @@ fun LiveHudContent(
     isFullscreen: Boolean,
     isFocused: Boolean,
     isMinimized: Boolean,
+    alwaysOnTop: Boolean,
     onToggleFullscreen: () -> Unit,
+    onToggleAlwaysOnTop: () -> Unit,
+    onOpenMain: () -> Unit,
     onClose: () -> Unit,
 ) {
     val state by service.assistantState.collectAsState()
     val persona by service.currentPersonaFlow.collectAsState()
+    val personas by service.personas.collectAsState()
     val usage by service.sessionUsage.collectAsState()
     val messages by service.messages.collectAsState()
     val voiceDuration by service.voiceDuration.collectAsState()
@@ -135,10 +145,36 @@ fun LiveHudContent(
     val silenced by service.silenced.collectAsState()
     val handsFree by service.handsFreeMode.collectAsState()
 
+    // The host panel: sampled only while the window is visible. A minimised HUD asks the kernel
+    // nothing; an unfocused one asks every 10 s rather than every 3, so a window left on a second
+    // monitor does not keep a sensor poll running at full rate.
+    var telemetry by remember { mutableStateOf(HostTelemetry()) }
+    LaunchedEffect(isFocused, isMinimized) {
+        if (isMinimized) return@LaunchedEffect
+        while (true) {
+            telemetry = service.systemTelemetry.sample()
+            delay(if (isFocused) 3_000L else 10_000L)
+        }
+    }
+
+    // Weather, only when the user opted in and selected an MCP server. Fifteen minutes is live
+    // enough for a forecast; the panel's refresh control restarts this loop immediately. A null
+    // answer (feature off, server gone, both calls failed) hides the panel.
+    var weather by remember { mutableStateOf<WeatherSnapshot?>(null) }
+    var weatherRefresh by remember { mutableStateOf(0) }
+    LaunchedEffect(isMinimized, weatherRefresh) {
+        if (isMinimized) return@LaunchedEffect
+        while (true) {
+            weather = service.fetchWeatherSnapshot()
+            delay(15 * 60 * 1000L)
+        }
+    }
+
     LiveHudBody(
         state = state,
         personaName = persona?.name ?: "Celeste",
         personaColor = persona?.themeColor ?: Color.Cyan,
+        personas = personas,
         usage = usage,
         messages = messages,
         voiceDuration = voiceDuration,
@@ -152,6 +188,10 @@ fun LiveHudContent(
         isFullscreen = isFullscreen,
         isFocused = isFocused,
         isMinimized = isMinimized,
+        telemetry = telemetry,
+        weather = weather,
+        alwaysOnTop = alwaysOnTop,
+        onPersonaSelected = { service.switchPersona(it) },
         onMicClick = {
             when (state) {
                 AssistantState.IDLE -> service.startRecording()
@@ -168,6 +208,9 @@ fun LiveHudContent(
             if (handsFree) service.stopVadListening() else service.startVadListening()
         },
         onToggleFullscreen = onToggleFullscreen,
+        onToggleAlwaysOnTop = onToggleAlwaysOnTop,
+        onOpenMain = onOpenMain,
+        onRefreshWeather = { weatherRefresh++ },
         onClose = onClose,
     )
 }
@@ -177,6 +220,7 @@ internal fun LiveHudBody(
     state: AssistantState,
     personaName: String,
     personaColor: Color,
+    personas: List<Persona> = emptyList(),
     usage: UsageInfo,
     messages: List<ChatMessage>,
     voiceDuration: Int,
@@ -190,6 +234,9 @@ internal fun LiveHudBody(
     isFullscreen: Boolean,
     isFocused: Boolean = true,
     isMinimized: Boolean = false,
+    telemetry: HostTelemetry = HostTelemetry(),
+    weather: WeatherSnapshot? = null,
+    alwaysOnTop: Boolean = false,
     onMicClick: () -> Unit,
     onStopClick: () -> Unit,
     onMuteToggle: () -> Unit,
@@ -197,6 +244,10 @@ internal fun LiveHudBody(
     onHandsFreeToggle: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onClose: () -> Unit,
+    onPersonaSelected: (Persona) -> Unit = {},
+    onToggleAlwaysOnTop: () -> Unit = {},
+    onOpenMain: () -> Unit = {},
+    onRefreshWeather: () -> Unit = {},
 ) {
     val time = remember { mutableFloatStateOf(0f) }
     val level = remember { mutableFloatStateOf(0f) }
@@ -281,6 +332,7 @@ internal fun LiveHudBody(
             LiveTopBar(
                 state = state,
                 personaName = personaName,
+                personas = personas,
                 usage = usage,
                 accent = accent,
                 palette = palette,
@@ -288,8 +340,11 @@ internal fun LiveHudBody(
                 silenced = silenced,
                 handsFree = handsFree,
                 isFullscreen = isFullscreen,
+                alwaysOnTop = alwaysOnTop,
                 compact = compact,
+                onPersonaSelected = onPersonaSelected,
                 onToggleFullscreen = onToggleFullscreen,
+                onToggleAlwaysOnTop = onToggleAlwaysOnTop,
                 onClose = onClose,
             )
 
@@ -320,6 +375,23 @@ internal fun LiveHudBody(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                weather?.let {
+                    LiveWeatherPanel(
+                        weather = it,
+                        accent = accent,
+                        palette = palette,
+                        compact = true,
+                        onRefresh = onRefreshWeather,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                LiveStatsPanel(
+                    telemetry = telemetry,
+                    accent = accent,
+                    palette = palette,
+                    compact = true,
+                )
+                Spacer(Modifier.height(8.dp))
                 LiveTranscript(
                     state = state,
                     accent = accent,
@@ -356,18 +428,38 @@ internal fun LiveHudBody(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    LiveTranscript(
-                        state = state,
-                        accent = accent,
-                        palette = palette,
-                        messages = messages,
-                        voiceDuration = voiceDuration,
-                        ttsPlaybackFraction = ttsPlaybackFraction,
-                        ttsWordTimestamps = ttsWordTimestamps,
-                        compact = false,
-                        panel = true,
+                    Column(
                         modifier = Modifier.width(transcriptWidth).fillMaxHeight(),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        weather?.let {
+                            LiveWeatherPanel(
+                                weather = it,
+                                accent = accent,
+                                palette = palette,
+                                compact = false,
+                                onRefresh = onRefreshWeather,
+                            )
+                        }
+                        LiveStatsPanel(
+                            telemetry = telemetry,
+                            accent = accent,
+                            palette = palette,
+                            compact = false,
+                        )
+                        LiveTranscript(
+                            state = state,
+                            accent = accent,
+                            palette = palette,
+                            messages = messages,
+                            voiceDuration = voiceDuration,
+                            ttsPlaybackFraction = ttsPlaybackFraction,
+                            ttsWordTimestamps = ttsWordTimestamps,
+                            compact = false,
+                            panel = true,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        )
+                    }
                 }
             }
 
@@ -385,6 +477,7 @@ internal fun LiveHudBody(
                 onMuteToggle = onMuteToggle,
                 onSilenceToggle = onSilenceToggle,
                 onHandsFreeToggle = onHandsFreeToggle,
+                onOpenMain = onOpenMain,
             )
         }
     }
@@ -397,6 +490,82 @@ internal fun liveHudStateLabel(state: AssistantState): String = when (state) {
     AssistantState.LISTENING -> "LISTENING"
     AssistantState.THINKING -> "COMPUTING"
     AssistantState.SPEAKING -> "TRANSMITTING"
+}
+
+/** What a Live HUD key press means, separated from the desktop window that dispatches it. */
+enum class LiveHudShortcut {
+    PUSH_TO_TALK_START,
+    PUSH_TO_TALK_STOP,
+    TOGGLE_MUTE,
+    TOGGLE_HANDS_FREE,
+    TOGGLE_SILENCE,
+}
+
+/**
+ * The HUD's keyboard shortcuts, as a pure mapping so the window handler stays a dispatcher and
+ * the mapping is testable on the JVM.
+ *
+ * Space is hold-to-talk: a fresh press starts a capture, and the release stops it. Bare M, H and S
+ * toggle mute, hands-free and silence. A modifier makes any of them an ordinary key press, so
+ * Ctrl+M and friends are not stolen from whatever else the desktop may want them for.
+ */
+fun liveHudShortcutFor(
+    key: Key,
+    isKeyDown: Boolean,
+    spaceHeld: Boolean,
+    ctrl: Boolean = false,
+    alt: Boolean = false,
+    meta: Boolean = false,
+    shift: Boolean = false,
+): LiveHudShortcut? {
+    if (ctrl || alt || meta) return null
+    if (key == Key.Spacebar) {
+        return when {
+            isKeyDown && !spaceHeld -> LiveHudShortcut.PUSH_TO_TALK_START
+            !isKeyDown && spaceHeld -> LiveHudShortcut.PUSH_TO_TALK_STOP
+            else -> null
+        }
+    }
+    if (!isKeyDown || shift) return null
+    return when (key) {
+        Key.M -> LiveHudShortcut.TOGGLE_MUTE
+        Key.H -> LiveHudShortcut.TOGGLE_HANDS_FREE
+        Key.S -> LiveHudShortcut.TOGGLE_SILENCE
+        else -> null
+    }
+}
+
+/**
+ * The host panel's rows, in the order the HUD reads them.
+ *
+ * A missing reading removes its piece rather than printing a confident zero — the first CPU sample
+ * has no previous counter to diff, and a machine without an amdgpu sensor has no GPU row at all.
+ * An all-missing reading returns an empty list, which hides the panel entirely.
+ */
+internal fun liveHudTelemetryLines(telemetry: HostTelemetry): List<String> {
+    if (!telemetry.hasValues) return emptyList()
+    val lines = mutableListOf<String>()
+
+    val cpu = listOfNotNull(
+        telemetry.cpuPercent?.let { "${it.roundToInt()}%" },
+        telemetry.cpuTempC?.let { "${it.roundToInt()}°C" },
+    )
+    if (cpu.isNotEmpty()) lines += "CPU  " + cpu.joinToString(" · ")
+
+    val gpu = listOfNotNull(
+        telemetry.gpuPercent?.let { "${it.roundToInt()}%" },
+        telemetry.gpuTempC?.let { "${it.roundToInt()}°C" },
+    )
+    if (gpu.isNotEmpty()) lines += "GPU  " + gpu.joinToString(" · ")
+
+    val memory = listOfNotNull(
+        telemetry.memoryPercent?.let { "RAM ${it.roundToInt()}%" },
+        telemetry.loadAverage1m?.let { String.format(java.util.Locale.US, "LOAD %.1f", it) },
+        telemetry.systemTempC?.let { "SYS ${it.roundToInt()}°C" },
+    )
+    if (memory.isNotEmpty()) lines += memory.joinToString(" · ")
+
+    return lines
 }
 
 /**
@@ -478,6 +647,7 @@ internal class LevelHistory(private val size: Int) {
 private fun LiveTopBar(
     state: AssistantState,
     personaName: String,
+    personas: List<Persona>,
     usage: UsageInfo,
     accent: Color,
     palette: LiveHudPalette,
@@ -485,10 +655,14 @@ private fun LiveTopBar(
     silenced: Boolean,
     handsFree: Boolean,
     isFullscreen: Boolean,
+    alwaysOnTop: Boolean,
     compact: Boolean,
+    onPersonaSelected: (Persona) -> Unit,
     onToggleFullscreen: () -> Unit,
+    onToggleAlwaysOnTop: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var personaMenuOpen by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -503,15 +677,40 @@ private fun LiveTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text(
-                text = "◆ ${personaName.take(if (compact) 14 else 28).uppercase()}",
-                fontFamily = FontFamily.Monospace,
-                fontSize = if (compact) 10.sp else 12.sp,
-                letterSpacing = 3.sp,
-                color = accent.copy(alpha = 0.95f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box {
+                Text(
+                    text = "◆ ${personaName.take(if (compact) 14 else 28).uppercase()} ▾",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = if (compact) 10.sp else 12.sp,
+                    letterSpacing = 3.sp,
+                    color = accent.copy(alpha = 0.95f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clickable { personaMenuOpen = true }
+                        .testTag("live_persona_name"),
+                )
+                DropdownMenu(
+                    expanded = personaMenuOpen,
+                    onDismissRequest = { personaMenuOpen = false },
+                ) {
+                    personas.forEach { persona ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    persona.name,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                )
+                            },
+                            onClick = {
+                                personaMenuOpen = false
+                                onPersonaSelected(persona)
+                            },
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = buildString {
@@ -546,6 +745,15 @@ private fun LiveTopBar(
             }
             Spacer(Modifier.width(if (compact) 10.dp else 18.dp))
             LiveIconButton(
+                icon = Icons.Default.Star,
+                description = if (alwaysOnTop) "Stop keeping on top" else "Keep on top",
+                tint = accent,
+                active = alwaysOnTop,
+                size = if (compact) 38.dp else 44.dp,
+                onClick = onToggleAlwaysOnTop,
+            )
+            Spacer(Modifier.width(8.dp))
+            LiveIconButton(
                 icon = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                 description = if (isFullscreen) "Exit fullscreen" else "Fullscreen",
                 tint = accent,
@@ -577,15 +785,19 @@ private fun LiveControls(
     onMuteToggle: () -> Unit,
     onSilenceToggle: () -> Unit,
     onHandsFreeToggle: () -> Unit,
+    onOpenMain: () -> Unit,
 ) {
     val iconSize = if (compact) 40.dp else 48.dp
+    val gap = if (compact) 10.dp else 16.dp
     val active = state == AssistantState.LISTENING ||
         state == AssistantState.THINKING ||
         state == AssistantState.SPEAKING
 
+    // A centred cluster rather than the old SpaceEvenly row: five controls spread to the window
+    // edges read as five unrelated buttons, and the primary button needs its neighbours near it.
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LiveIconButton(
@@ -596,6 +808,7 @@ private fun LiveControls(
             size = iconSize,
             onClick = onMuteToggle,
         )
+        Spacer(Modifier.width(gap))
         LiveIconButton(
             icon = Icons.Default.Hearing,
             description = if (handsFree) "Hands-free on" else "Hands-free off",
@@ -604,12 +817,14 @@ private fun LiveControls(
             size = iconSize,
             onClick = onHandsFreeToggle,
         )
+        Spacer(Modifier.width(gap))
         LivePrimaryButton(
             active = active,
             tint = accent,
             size = if (compact) 54.dp else 64.dp,
             onClick = if (active) onStopClick else onMicClick,
         )
+        Spacer(Modifier.width(gap))
         LiveIconButton(
             icon = if (silenced) Icons.AutoMirrored.Filled.VolumeOff
             else Icons.AutoMirrored.Filled.VolumeUp,
@@ -619,10 +834,17 @@ private fun LiveControls(
             size = iconSize,
             onClick = onSilenceToggle,
         )
-        // A deliberate empty slot: the classic screen's fifth control is text mode, and the Live
-        // HUD is voice-first. Keeping the primary button geometrically centred matters more than
-        // filling the row.
-        Spacer(Modifier.size(iconSize))
+        Spacer(Modifier.width(gap))
+        // The fifth slot used to stay empty to keep the primary button centred. Filling it with
+        // the way back to the classic screen keeps the geometry and gives the HUD a second exit
+        // that does not close the voice surface.
+        LiveIconButton(
+            icon = Icons.Default.Home,
+            description = "Open the main window",
+            tint = accent,
+            size = iconSize,
+            onClick = onOpenMain,
+        )
     }
 }
 
@@ -690,6 +912,156 @@ private fun LivePrimaryButton(
                 tint = tint,
                 modifier = Modifier.size(size * 0.38f),
             )
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────── host stats
+
+/**
+ * The machine's own load and temperatures, above the transcript.
+ *
+ * Deliberately silent when [HostTelemetry] has no values (a test, an unsupported machine, a first
+ * CPU sample) and labelled HOST rather than the model server's name: the seam reads this machine,
+ * so claiming a remote Ollama host's numbers here would be a lie.
+ */
+@Composable
+private fun LiveStatsPanel(
+    telemetry: HostTelemetry,
+    accent: Color,
+    palette: LiveHudPalette,
+    compact: Boolean,
+) {
+    val lines = liveHudTelemetryLines(telemetry)
+    if (lines.isEmpty()) return
+
+    val shape = RoundedCornerShape(if (compact) 8.dp else 12.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(accent.copy(alpha = 0.05f))
+            .border(1.dp, accent.copy(alpha = 0.16f), shape)
+            .padding(
+                horizontal = if (compact) 10.dp else 14.dp,
+                vertical = if (compact) 5.dp else 9.dp,
+            )
+            .testTag("live_stats"),
+    ) {
+        if (compact) {
+            Text(
+                text = lines.joinToString("   "),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 8.sp,
+                letterSpacing = 0.5.sp,
+                color = palette.muted.copy(alpha = 0.88f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = "HOST",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    letterSpacing = 2.sp,
+                    color = accent.copy(alpha = 0.8f),
+                )
+                lines.forEach { line ->
+                    Text(
+                        text = line,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.4.sp,
+                        color = palette.muted.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The weather the configured MCP server answered, above the host panel.
+ *
+ * The text is shown as the server wrote it; the header carries the fetch time so a stale reading
+ * is visible as a time rather than silently pretending to be live. The refresh control restarts
+ * the poll immediately.
+ */
+@Composable
+private fun LiveWeatherPanel(
+    weather: WeatherSnapshot,
+    accent: Color,
+    palette: LiveHudPalette,
+    compact: Boolean,
+    onRefresh: () -> Unit,
+) {
+    val lines = liveHudWeatherLines(weather)
+    if (lines.isEmpty()) return
+
+    val fetched = java.time.Instant.ofEpochMilli(weather.fetchedAtMillis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalTime()
+        .format(HUD_TIME)
+    val shape = RoundedCornerShape(if (compact) 8.dp else 12.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(accent.copy(alpha = 0.05f))
+            .border(1.dp, accent.copy(alpha = 0.16f), shape)
+            .padding(
+                horizontal = if (compact) 10.dp else 14.dp,
+                vertical = if (compact) 5.dp else 9.dp,
+            )
+            .testTag("live_weather"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "WEATHER · $fetched",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    letterSpacing = 2.sp,
+                    color = accent.copy(alpha = 0.8f),
+                )
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = "Refresh weather",
+                    tint = accent.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .size(if (compact) 12.dp else 14.dp)
+                        .clickable(onClick = onRefresh),
+                )
+            }
+            if (compact) {
+                Text(
+                    text = lines.take(2).joinToString("   "),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp,
+                    color = palette.muted.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                lines.forEach { line ->
+                    Text(
+                        text = line,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.3.sp,
+                        color = palette.muted.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

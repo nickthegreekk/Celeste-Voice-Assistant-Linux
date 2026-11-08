@@ -1293,6 +1293,87 @@ Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         }
     }
 
+    // M20 follow-up: weather in the Live HUD. Off by default and backed by an MCP server the user
+    // already configured — the HUD never opens a server it was not pointed at.
+    var weatherInHud by remember { mutableStateOf(service.settingsManager.isWeatherInHudEnabled()) }
+    var weatherServerId by remember { mutableStateOf(service.settingsManager.getWeatherServerId().orEmpty()) }
+    var weatherCity by remember { mutableStateOf(service.settingsManager.getWeatherCity()) }
+    var weatherServersOpen by remember { mutableStateOf(false) }
+    val weatherServers = remember { service.settingsManager.getMcpServers() }
+
+    SettingsSectionHeader(title = "Live HUD", icon = Icons.Default.Star)
+    SettingsSection {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Weather in the Live HUD", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Current conditions and a short forecast, read from an MCP server you already " +
+                        "configured. Refreshed every 15 minutes while the HUD is open.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                )
+            }
+            Switch(
+                checked = weatherInHud,
+                onCheckedChange = {
+                    weatherInHud = it
+                    service.settingsManager.saveWeatherInHudEnabled(it)
+                },
+            )
+        }
+
+        if (weatherInHud) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text("Weather server", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "It must expose get_weather/get_forecast, or the Athens-specific " +
+                    "get_athens_weather/get_athens_forecast when the city is blank.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Box {
+                OutlinedButton(onClick = { weatherServersOpen = true }) {
+                    Text(
+                        weatherServers.firstOrNull { it.id == weatherServerId }?.name
+                            ?: if (weatherServers.isEmpty()) "No MCP servers configured"
+                            else "Choose a server…"
+                    )
+                }
+                DropdownMenu(
+                    expanded = weatherServersOpen,
+                    onDismissRequest = { weatherServersOpen = false },
+                ) {
+                    weatherServers.forEach { server ->
+                        DropdownMenuItem(
+                            text = { Text(server.name.ifBlank { server.id }) },
+                            onClick = {
+                                weatherServerId = server.id
+                                service.settingsManager.saveWeatherServerId(server.id)
+                                weatherServersOpen = false
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = weatherCity,
+                onValueChange = {
+                    weatherCity = it
+                    service.settingsManager.saveWeatherCity(it)
+                },
+                label = { Text("City (blank uses the server's Athens tools)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
     // Upstream's section held the Quick Settings tile row and hid itself below API 33, where the
     // tile had to be pinned by hand. §9 drops the tile; the tray is its equivalent, so this section
     // comes back saying where one-tap listening actually lives on this platform — which is the thing

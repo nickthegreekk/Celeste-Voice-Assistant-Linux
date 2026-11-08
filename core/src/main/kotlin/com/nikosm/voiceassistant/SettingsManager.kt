@@ -76,6 +76,8 @@ internal const val USED_CONTEXT_MAX_ENTRIES = 500
  * [JsonSettingsStore] quarantines a settings file that will not parse at all rather than
  * overwriting it. Those two together are the protection, and both survived the port.
  */
+data class LiveHudGeometry(val x: Float, val y: Float, val width: Float, val height: Float)
+
 class SettingsManager(
     private val appEnv: AppEnv,
     private val store: SettingsStore,
@@ -231,6 +233,37 @@ class SettingsManager(
 
         /** Whether the size above is kept. On by default: a resize the app forgets is the surprise. */
         const val REMEMBER_WINDOW_SIZE = "remember_window_size"
+
+        /**
+         * M20 follow-up (2026-11-08): the Live HUD's floating geometry in **dp**, as
+         * `"x,y,width,height"`. Unlike the main window, position is kept too — a HUD lives on a
+         * second monitor and reopening it on the primary is the surprise. A value this build
+         * cannot read is `null`, which falls back to the monitor under the cursor.
+         */
+        const val LIVE_HUD_GEOMETRY = "live_hud_geometry"
+
+        /**
+         * M20 follow-up (2026-11-08): whether the Live HUD floats above other windows. Off by
+         * default — a window that cannot be covered is a choice the user makes, not one the
+         * application makes for them.
+         */
+        const val LIVE_HUD_ALWAYS_ON_TOP = "live_hud_always_on_top"
+
+        /**
+         * M20 follow-up (2026-11-08): weather in the Live HUD. Off by default, because the panel
+         * is backed by an MCP server and polling it is a network call; the user must choose the
+         * server before the HUD makes one. The server itself is already configured in Settings →
+         * MCP — this only selects which one the HUD may read.
+         */
+        const val WEATHER_IN_HUD = "weather_in_hud"
+        const val WEATHER_MCP_SERVER_ID = "weather_mcp_server_id"
+
+        /**
+         * The city the generic weather tools are asked about. Blank uses the server's
+         * Athens-specific tools when it has them (the weather server this was written against
+         * does); a non-blank value uses `get_weather`/`get_forecast`.
+         */
+        const val WEATHER_CITY = "weather_city"
     }
 
     // The shared production Json, not a second copy of it — see [SettingsJson].
@@ -2203,6 +2236,60 @@ class SettingsManager(
 
     fun saveRememberWindowSize(remember: Boolean) {
         store.edit().putBoolean(REMEMBER_WINDOW_SIZE, remember).commit()
+    }
+
+    // ------------------------------------------------------------------ the Live HUD (2026-11-08)
+
+    /**
+     * The Live HUD's last floating geometry, or null when nothing usable was saved.
+     *
+     * Same tolerant shape as [getWindowSize]: an unreadable or unusable value falls back rather
+     * than opening a window nobody can see. Position may be negative — a monitor left of the
+     * primary starts at a negative x — so that is not an error; an absurd coordinate is.
+     */
+    fun getLiveHudGeometry(): LiveHudGeometry? {
+        val raw = store.getString(LIVE_HUD_GEOMETRY)?.trim() ?: return null
+        val parts = raw.split(',').map { it.trim() }
+        if (parts.size != 4) return null
+        val x = parts[0].toFloatOrNull() ?: return null
+        val y = parts[1].toFloatOrNull() ?: return null
+        val width = parts[2].toFloatOrNull() ?: return null
+        val height = parts[3].toFloatOrNull() ?: return null
+        if (!x.isFinite() || !y.isFinite() || !width.isFinite() || !height.isFinite()) return null
+        if (width < 320f || height < 320f || width > 10_000f || height > 10_000f) return null
+        if (kotlin.math.abs(x) > 100_000f || kotlin.math.abs(y) > 100_000f) return null
+        return LiveHudGeometry(x = x, y = y, width = width, height = height)
+    }
+
+    fun saveLiveHudGeometry(x: Float, y: Float, width: Float, height: Float) {
+        store.edit().putString(LIVE_HUD_GEOMETRY, "$x,$y,$width,$height").commit()
+    }
+
+    fun getLiveHudAlwaysOnTop(): Boolean = store.getBoolean(LIVE_HUD_ALWAYS_ON_TOP, false)
+
+    fun saveLiveHudAlwaysOnTop(enabled: Boolean) {
+        store.edit().putBoolean(LIVE_HUD_ALWAYS_ON_TOP, enabled).commit()
+    }
+
+    // ------------------------------------------------------------------ Live HUD weather (2026-11-08)
+
+    fun isWeatherInHudEnabled(): Boolean = store.getBoolean(WEATHER_IN_HUD, false)
+
+    fun saveWeatherInHudEnabled(enabled: Boolean) {
+        store.edit().putBoolean(WEATHER_IN_HUD, enabled).commit()
+    }
+
+    fun getWeatherServerId(): String? =
+        store.getString(WEATHER_MCP_SERVER_ID)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun saveWeatherServerId(serverId: String) {
+        store.edit().putString(WEATHER_MCP_SERVER_ID, serverId.trim()).commit()
+    }
+
+    fun getWeatherCity(): String = store.getString(WEATHER_CITY).orEmpty()
+
+    fun saveWeatherCity(city: String) {
+        store.edit().putString(WEATHER_CITY, city.trim()).commit()
     }
 
     fun saveUserLocation(location: String) {

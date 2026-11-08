@@ -42,4 +42,53 @@ class WindowSettingsTest {
             assertNull("'$raw' must fall back, not open something unusable", manager.getWindowSize())
         }
     }
+
+    // ---- the Live HUD (2026-11-08) -----------------------------------------------------------
+
+    @Test
+    fun `live hud geometry round-trips, including a monitor left of the primary`() {
+        assertNull("no geometry until one is saved", manager.getLiveHudGeometry())
+
+        manager.saveLiveHudGeometry(-120f, 40f, 1100f, 700f)
+        val geometry = manager.getLiveHudGeometry()!!
+        assertEquals(-120f, geometry.x, 0f)
+        assertEquals(40f, geometry.y, 0f)
+        assertEquals(1100f, geometry.width, 0f)
+        assertEquals(700f, geometry.height, 0f)
+    }
+
+    @Test
+    fun `unreadable live hud geometry falls back, never to an unreachable window`() {
+        listOf(
+            "", "1,2,3", "a,b,c,d", "0,0,100,700", "0,0,1100,99999",
+            "NaN,0,1100,700", "Infinity,0,1100,700", "999999,0,1100,700",
+        ).forEach { raw ->
+            store.edit().putString("live_hud_geometry", raw).commit()
+            assertNull("'$raw' must fall back to the monitor under the cursor", manager.getLiveHudGeometry())
+        }
+    }
+
+    @Test
+    fun `live hud always-on-top defaults off and round-trips`() {
+        assertFalse("the application does not cover other windows by default", manager.getLiveHudAlwaysOnTop())
+        manager.saveLiveHudAlwaysOnTop(true)
+        assertTrue(manager.getLiveHudAlwaysOnTop())
+        manager.saveLiveHudAlwaysOnTop(false)
+        assertFalse(manager.getLiveHudAlwaysOnTop())
+    }
+
+    @Test
+    fun `weather in the hud is off until a server is chosen`() {
+        assertFalse("no weather call before the user opts in", manager.isWeatherInHudEnabled())
+        assertNull("no server selected", manager.getWeatherServerId())
+        assertEquals("", manager.getWeatherCity())
+
+        manager.saveWeatherInHudEnabled(true)
+        manager.saveWeatherServerId(" weather-1 ")
+        manager.saveWeatherCity(" Athens ")
+
+        assertTrue(manager.isWeatherInHudEnabled())
+        assertEquals("the id is trimmed like every other keyed value", "weather-1", manager.getWeatherServerId())
+        assertEquals("Athens", manager.getWeatherCity())
+    }
 }

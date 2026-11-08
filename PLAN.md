@@ -2435,6 +2435,40 @@ Context-transparency chips are not shown in rooms yet (a round has no single use
 room path by design. Separately, web search and RAG flags still receive `roomTurnInstruction` as
 their query rather than the user's message — a pre-existing defect, not changed here.
 
+**Live HUD follow-up, 2026-11-08 (0.2.8).** Four additions to the M20 window:
+
+- **Controls are a centred cluster** rather than a `SpaceEvenly` row across the window.
+- **The host panel** above the transcript reads this machine through a new `SystemTelemetry` seam:
+  `/proc/stat` for CPU (delta between samples), `/proc/meminfo`, `/proc/loadavg`, hwmon for CPU
+  (`zenpower`/`k10temp`/`coretemp`), GPU (`amdgpu`) and system temperatures, and
+  `/sys/class/drm/*/gpu_busy_percent` for GPU load. No helper process, no network, no new
+  dependency. A missing sensor omits its row rather than showing 0; the first CPU sample has no
+  delta and is null. It polls every 3 s focused, 10 s unfocused, and not at all when minimised.
+  **It is honest only about this machine**: Ollama exposes no remote host CPU/GPU temperature, so
+  the panel is labelled HOST and is silent for a remote model. A configurable remote metrics
+  endpoint (Netdata/Glances/Prometheus JSON) is the selected shape if that is wanted later; it is
+  not built here.
+- **Weather** is a Live HUD panel fed by an MCP server the user selects in Settings → Live HUD.
+  Off by default; the HUD opens only the server it was pointed at. The tool contract is the one the
+  user's server publishes: `get_athens_weather`/`get_athens_forecast` when the city is blank, and
+  `get_weather(city)`/`get_forecast(city, days)` otherwise; responses are shown as text, with the
+  server's header dropped and at most two forecast days. Polled every 15 minutes while the window
+  is open, never while minimised, with a refresh control in the panel; the fetch time is in the
+  header so a stale reading is visible. No URL is written in `:core` — the address is the user's
+  MCP server configuration, which is why §5's audit sees no new literal. The call bypasses the
+  MCP per-call trust dialog because the HUD is the caller, not the model; the user chose the
+  server and enabled the feature. A failure hides the panel and the next poll retries.
+- **Window behaviour**: floating geometry (size and position, in dp) is remembered across launches
+  and saved when the HUD closes or the application quits; with nothing saved, or a saved position
+  on a monitor that is gone, it opens centred on the monitor under the cursor. An always-on-top
+  toggle is off by default and persists. **Shortcuts**: Space is hold-to-talk, bare M/H/S toggle
+  mute, hands-free and silence, F11/Esc keep their M20 meaning, and the persona name opens the
+  persona list; the fifth control opens the main window.
+
+Tests: `LinuxSystemTelemetryTest` (pure parsers and a fabricated `/proc` + `/sys` tree),
+`liveHudTelemetryLines` and the shortcut mapping in `LiveHudTest`, weather formatting in
+`WeatherTest`, the settings in `WindowSettingsTest`, and the new controls in `LiveHudControlsTest`.
+
 ## 11. Test strategy
 
 - **Port the 45 JVM test files (8,066 lines) in M0/M1.** They are the executable specification for

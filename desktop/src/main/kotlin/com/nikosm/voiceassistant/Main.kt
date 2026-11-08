@@ -8,18 +8,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.application
 import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.nikosm.voiceassistant.linux.AwtFileDialogs
 import com.nikosm.voiceassistant.linux.AwtTray
@@ -30,6 +37,7 @@ import com.nikosm.voiceassistant.linux.LinuxCommandRunner
 import com.nikosm.voiceassistant.linux.LinuxDocumentTools
 import com.nikosm.voiceassistant.linux.LinuxMcpTransportFactory
 import com.nikosm.voiceassistant.linux.LinuxScreenCapture
+import com.nikosm.voiceassistant.linux.LinuxSystemTelemetry
 import com.nikosm.voiceassistant.linux.ProcessAudioCapture
 import com.nikosm.voiceassistant.linux.LinuxAudioDevices
 import com.nikosm.voiceassistant.linux.PwPlayback
@@ -43,6 +51,8 @@ import com.nikosm.voiceassistant.ui.theme.DesktopStyle
 import com.nikosm.voiceassistant.ui.theme.GtkPalette
 import com.nikosm.voiceassistant.ui.theme.VoiceAssistantTheme
 import java.awt.Desktop
+import java.awt.GraphicsEnvironment
+import java.awt.MouseInfo
 import java.awt.Toolkit
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
@@ -193,6 +203,9 @@ fun main(args: Array<String>) {
         // M19: one PNG of the whole screen through whichever capture tool the desktop has. The
         // seam keeps :core free of process launching, and the tool is off in settings by default.
         screenCapture = LinuxScreenCapture(appEnv.cacheDir, appEnv.logger),
+        // M20 follow-up: the Live HUD's host panel reads /proc and /sys; no helper process and no
+        // network, so it is honest only about this machine — the one Ollama runs on when local.
+        systemTelemetry = LinuxSystemTelemetry(),
     )
     service.start()
 
@@ -346,6 +359,49 @@ fun main(args: Array<String>) {
             height = (savedWindowSize?.second ?: 880).dp,
         )
 
+        // M20 follow-up: the Live HUD remembers its floating geometry, and is hoisted above
+        // closeTheApplication so quitting with the HUD open saves it too. 1100x700 rather than
+        // 1280x800: the first live run on the 2x-scale 2560x1440 desktop turned 1280x800 dp into
+        // a window larger than the screen, so the WM clamped it and "windowed" was fullscreen by
+        // accident. This size fits at both scales. With nothing saved, it opens centred on the
+        // monitor under the cursor — a HUD belongs where the user is looking.
+        val savedLiveHudGeometry = settingsManager.getLiveHudGeometry()
+        val liveHudWidth = savedLiveHudGeometry?.width?.dp ?: 1100.dp
+        val liveHudHeight = savedLiveHudGeometry?.height?.dp ?: 700.dp
+        val liveHudWindowState = rememberWindowState(
+            width = liveHudWidth,
+            height = liveHudHeight,
+            position = liveHudStartPosition(savedLiveHudGeometry, liveHudWidth, liveHudHeight),
+        )
+        var liveHudOpen by remember { mutableStateOf(liveAtLaunch) }
+        var liveHudAlwaysOnTop by remember { mutableStateOf(settingsManager.getLiveHudAlwaysOnTop()) }
+        var hudSpaceHeld by remember { mutableStateOf(false) }
+        var hudSpacePushToTalk by remember { mutableStateOf(false) }
+        var mainWindow by remember { mutableStateOf<ComposeWindow?>(null) }
+
+        /** Remember where the HUD was left, if it is in a state worth restoring. */
+        fun saveLiveHudGeometryNow() {
+            if (liveHudWindowState.placement != WindowPlacement.Floating || liveHudWindowState.isMinimized) return
+            val position = liveHudWindowState.position as? WindowPosition.Absolute ?: return
+            val width = liveHudWindowState.size.width.value
+            val height = liveHudWindowState.size.height.value
+            if (width < 320f || height < 320f) return
+            settingsManager.saveLiveHudGeometry(position.x.value, position.y.value, width, height)
+        }
+
+        /** The one way out of the HUD: settle a Space press, remember geometry, hide the window. */
+        fun closeLiveHud() {
+            if (hudSpacePushToTalk) {
+                hudSpacePushToTalk = false
+                if (service.assistantState.value == AssistantState.LISTENING) {
+                    service.currentPersona?.let { service.stopRecording(it) }
+                }
+            }
+            hudSpaceHeld = false
+            saveLiveHudGeometryNow()
+            liveHudOpen = false
+        }
+
         /** What Close and the tray's Quit both do: remember the size, then tear down. */
         fun closeTheApplication() {
             if (settingsManager.getRememberWindowSize() && windowState.placement == WindowPlacement.Floating) {
@@ -353,6 +409,7 @@ fun main(args: Array<String>) {
                 val height = windowState.size.height.value.toInt()
                 if (width > 0 && height > 0) settingsManager.saveWindowSize(width, height)
             }
+            if (liveHudOpen) saveLiveHudGeometryNow()
             // Persist and tear down before the process goes: the settings write is debounced, so an
             // unflushed window close would lose the last edit. The same call has to be the one Stop
             // uses, so there is one teardown path rather than two that can drift. The tray's Quit
@@ -367,17 +424,10 @@ fun main(args: Array<String>) {
         // touching the conversation. D1 is untouched: one process, many Compose windows.
         var settingsOpen by remember { mutableStateOf(false) }
         var aboutOpen by remember { mutableStateOf(false) }
-        var liveHudOpen by remember { mutableStateOf(liveAtLaunch) }
         var settingsPersonaRequest by remember { mutableStateOf<String?>(null) }
         var searchRequest by remember { mutableStateOf(0L) }
         val settingsWindowState = rememberWindowState(width = 980.dp, height = 760.dp)
         val aboutWindowState = rememberWindowState(width = 460.dp, height = 340.dp)
-        // Hoisted like the other window states so closing and reopening the Live HUD keeps the
-        // placement the user last chose (fullscreen survives a close/reopen within the session).
-        // 1100x700 rather than 1280x800: the first live run on the 2x-scale 2560x1440 desktop
-        // turned 1280x800 dp into a window larger than the screen, so the WM clamped it and the
-        // "windowed" mode was fullscreen by accident. This size fits at both scales.
-        val liveHudWindowState = rememberWindowState(width = 1100.dp, height = 700.dp)
 
         // M20: reply notifications are a property of "no Celeste window is focused", not of the
         // main window alone. Two windows can be focused in sequence, and the HUD's lost-focus
@@ -427,6 +477,13 @@ fun main(args: Array<String>) {
                     window.removeWindowListener(listener)
                     reportWindowFocus("main", false)
                 }
+            }
+
+            // The HUD's "Open the main window" control needs the AWT window to raise it: Compose
+            // state can hide and restore the window, but only AWT can bring it to the front.
+            DisposableEffect(window) {
+                mainWindow = window
+                onDispose { if (mainWindow === window) mainWindow = null }
             }
 
             // The application's own dark/light choice, not the desktop's: Compose's
@@ -585,12 +642,47 @@ fun main(args: Array<String>) {
             }
 
             Window(
-                onCloseRequest = { liveHudOpen = false },
+                onCloseRequest = { closeLiveHud() },
                 title = "Celeste Live",
                 state = liveHudWindowState,
                 icon = remember { windowIcon() },
+                alwaysOnTop = liveHudAlwaysOnTop,
                 onPreviewKeyEvent = { event ->
-                    if (event.type != KeyEventType.KeyDown) {
+                    val shortcut = liveHudShortcutFor(
+                        key = event.key,
+                        isKeyDown = event.type == KeyEventType.KeyDown,
+                        spaceHeld = hudSpaceHeld,
+                        ctrl = event.isCtrlPressed,
+                        alt = event.isAltPressed,
+                        meta = event.isMetaPressed,
+                        shift = event.isShiftPressed,
+                    )
+                    if (shortcut != null) {
+                        when (shortcut) {
+                            LiveHudShortcut.PUSH_TO_TALK_START -> {
+                                hudSpaceHeld = true
+                                if (service.assistantState.value == AssistantState.IDLE) {
+                                    service.startRecording()
+                                    hudSpacePushToTalk = true
+                                }
+                            }
+                            LiveHudShortcut.PUSH_TO_TALK_STOP -> {
+                                hudSpaceHeld = false
+                                if (hudSpacePushToTalk) {
+                                    hudSpacePushToTalk = false
+                                    if (service.assistantState.value == AssistantState.LISTENING) {
+                                        service.currentPersona?.let { service.stopRecording(it) }
+                                    }
+                                }
+                            }
+                            LiveHudShortcut.TOGGLE_MUTE -> service.toggleMicMute()
+                            LiveHudShortcut.TOGGLE_HANDS_FREE ->
+                                if (service.handsFreeMode.value) service.stopVadListening()
+                                else service.startVadListening()
+                            LiveHudShortcut.TOGGLE_SILENCE -> service.toggleSilence()
+                        }
+                        true
+                    } else if (event.type != KeyEventType.KeyDown) {
                         false
                     } else when (event.key) {
                         Key.F11 -> {
@@ -604,7 +696,7 @@ fun main(args: Array<String>) {
                             if (liveHudWindowState.placement == WindowPlacement.Fullscreen) {
                                 toggleLiveFullscreen()
                             } else {
-                                liveHudOpen = false
+                                closeLiveHud()
                             }
                             true
                         }
@@ -626,6 +718,15 @@ fun main(args: Array<String>) {
                         override fun windowLostFocus(e: java.awt.event.WindowEvent?) {
                             liveHudFocused = false
                             reportWindowFocus("live", false)
+                            // A Space held while the window loses focus never delivers its key-up;
+                            // stopping here keeps a push-to-talk capture from staying open.
+                            hudSpaceHeld = false
+                            if (hudSpacePushToTalk) {
+                                hudSpacePushToTalk = false
+                                if (service.assistantState.value == AssistantState.LISTENING) {
+                                    service.currentPersona?.let { service.stopRecording(it) }
+                                }
+                            }
                         }
                     }
                     window.addWindowListener(listener)
@@ -650,8 +751,19 @@ fun main(args: Array<String>) {
                         isFullscreen = liveHudWindowState.placement == WindowPlacement.Fullscreen,
                         isFocused = liveHudFocused,
                         isMinimized = liveHudWindowState.isMinimized,
+                        alwaysOnTop = liveHudAlwaysOnTop,
                         onToggleFullscreen = { toggleLiveFullscreen() },
-                        onClose = { liveHudOpen = false },
+                        onToggleAlwaysOnTop = {
+                            val next = !liveHudAlwaysOnTop
+                            liveHudAlwaysOnTop = next
+                            settingsManager.saveLiveHudAlwaysOnTop(next)
+                        },
+                        onOpenMain = {
+                            windowState.isMinimized = false
+                            mainWindow?.toFront()
+                            mainWindow?.requestFocus()
+                        },
+                        onClose = { closeLiveHud() },
                     )
                 }
             }
@@ -878,4 +990,52 @@ private fun reportSettingsDir(configDir: Path): Int {
     println("  NOT WRITABLE : $configDir")
     println("  $problem")
     return 1
+}
+
+/**
+ * Where the Live HUD opens: the saved geometry when it is still on a connected screen, otherwise
+ * the monitor under the cursor, otherwise Compose's platform default.
+ *
+ * The "still on a screen" check matters because a saved position can come from a monitor that is
+ * gone; opening a window at coordinates no display contains is a window the user cannot reach.
+ */
+private fun liveHudStartPosition(
+    saved: LiveHudGeometry?,
+    width: Dp,
+    height: Dp,
+): WindowPosition {
+    if (saved != null && liveHudGeometryOnScreen(saved)) {
+        return WindowPosition(saved.x.dp, saved.y.dp)
+    }
+    return defaultLiveHudPosition(width.value, height.value) ?: WindowPosition.PlatformDefault
+}
+
+private fun liveHudGeometryOnScreen(geometry: LiveHudGeometry): Boolean {
+    val environment = GraphicsEnvironment.getLocalGraphicsEnvironment()
+    return environment.screenDevices.any { device ->
+        val bounds = device.defaultConfiguration.bounds
+        val scale = device.defaultConfiguration.defaultTransform.scaleX.toFloat()
+            .takeIf { it > 0f } ?: 1f
+        val left = bounds.x / scale
+        val top = bounds.y / scale
+        val right = (bounds.x + bounds.width) / scale
+        val bottom = (bounds.y + bounds.height) / scale
+        geometry.x + geometry.width > left && geometry.x < right &&
+            geometry.y + geometry.height > top && geometry.y < bottom
+    }
+}
+
+/** Centred on the monitor under the cursor, in dp; null when AWT cannot say (platform default). */
+private fun defaultLiveHudPosition(widthDp: Float, heightDp: Float): WindowPosition? {
+    val pointer = MouseInfo.getPointerInfo()?.location ?: return null
+    val device = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+        .firstOrNull { it.defaultConfiguration.bounds.contains(pointer) } ?: return null
+    val bounds = device.defaultConfiguration.bounds
+    val scale = device.defaultConfiguration.defaultTransform.scaleX.toFloat()
+        .takeIf { it > 0f } ?: 1f
+    val screenWidth = bounds.width / scale
+    val screenHeight = bounds.height / scale
+    val x = bounds.x / scale + (screenWidth - widthDp) / 2f
+    val y = bounds.y / scale + (screenHeight - heightDp) / 2f
+    return WindowPosition(x.dp, y.dp)
 }
