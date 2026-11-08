@@ -2261,6 +2261,8 @@ the 64 KiB cap, or a decision in [docs/DECISIONS.md](docs/DECISIONS.md).
    [`docs/INFRA-MCP-PLAN.md`](docs/INFRA-MCP-PLAN.md) §5 and §7.1; it changes the server, not
    `:core`, and is tracked there. Acceptance: a host without systemd or `smartctl` gets a precise
    capability reason, not a failed tool; one missing section still returns the rest of the status.
+   [2026-11-08: the infra plan closed at its deployed read half; this host-side item was not claimed
+   by that deployment and is closed with it — reopening the server would need a new plan.]
 
 4. **Distinguish cap truncation from an abandoned drain (implemented 2026-11-01).** `truncated`
    means only "the size cap was reached". When `LinuxCommandRunner` closes the pipe because a
