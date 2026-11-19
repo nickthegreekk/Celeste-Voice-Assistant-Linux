@@ -2801,11 +2801,10 @@ class AssistantService(
                 val backup = settingsManager.exportBackup(excludeSecrets = excludeCredentials)
                 val output = if (password.isNullOrBlank()) backup
                 else withContext(Dispatchers.IO) { encryptBackupJson(backup, password) }
-                withContext(Dispatchers.IO) {
-                    Files.newOutputStream(target).use { out ->
-                        out.write(output.toByteArray())
-                    }
-                }
+                // Owner-only: unless the user asked for redaction, this file carries the same
+                // provider keys and passwords settings.json does. The sibling-temp rename also
+                // makes a killed export leave the old file rather than a truncated one.
+                withContext(Dispatchers.IO) { writeOwnerOnlyFile(target, output.toByteArray()) }
                 notifyUser(if (password.isNullOrBlank()) "Backup exported successfully"
                     else "Encrypted backup exported successfully")
             } catch (e: CancellationException) {

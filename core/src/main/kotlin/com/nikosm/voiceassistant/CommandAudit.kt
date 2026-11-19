@@ -95,6 +95,10 @@ internal fun appendCommandAudit(stateDir: Path, entry: CommandAuditEntry, logger
     runCatching {
         Files.createDirectories(stateDir)
         val file = stateDir.resolve(COMMAND_AUDIT_FILE)
+        // A command line can carry a credential a model was talked into using, and a `0644`
+        // audit file would show it to every local user. Owner-only from the first record, and an
+        // older release's looser file is tightened before this one appends to it.
+        ensureOwnerOnlyFile(file)
         if (Files.exists(file) && Files.size(file) > COMMAND_AUDIT_MAX_BYTES) {
             val kept = Files.readAllLines(file).takeLast(COMMAND_AUDIT_KEEP_LINES)
             Files.write(file, kept)

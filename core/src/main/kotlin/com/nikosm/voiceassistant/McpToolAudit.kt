@@ -69,6 +69,9 @@ internal fun appendMcpToolAudit(stateDir: Path, entry: McpToolAuditEntry, logger
     runCatching {
         Files.createDirectories(stateDir)
         val file = stateDir.resolve(MCP_AUDIT_FILE)
+        // Tool arguments can carry a secret; the audit is owner-only from the first record, and an
+        // older release's looser file is tightened before this one appends to it.
+        ensureOwnerOnlyFile(file)
         if (Files.exists(file) && Files.size(file) > MCP_AUDIT_MAX_BYTES) {
             val kept = Files.readAllLines(file).takeLast(MCP_AUDIT_KEEP_LINES)
             Files.write(file, kept)

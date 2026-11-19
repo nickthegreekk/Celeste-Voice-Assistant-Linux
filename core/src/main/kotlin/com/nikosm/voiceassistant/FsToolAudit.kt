@@ -80,6 +80,9 @@ internal fun appendFsToolAudit(stateDir: Path, entry: FsToolAuditEntry, logger: 
     runCatching {
         Files.createDirectories(stateDir)
         val file = stateDir.resolve(FS_AUDIT_FILE)
+        // A path or argument can carry a secret; the audit is owner-only from the first record,
+        // and an older release's looser file is tightened before this one appends to it.
+        ensureOwnerOnlyFile(file)
         if (Files.exists(file) && Files.size(file) > FS_AUDIT_MAX_BYTES) {
             val kept = Files.readAllLines(file).takeLast(FS_AUDIT_KEEP_LINES)
             Files.write(file, kept)
