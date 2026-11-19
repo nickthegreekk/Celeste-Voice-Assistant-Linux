@@ -1,3 +1,14 @@
+celeste-linux (0.2.9) unstable; urgency=medium
+
+  * Security pass (docs/SECURITY-FIXES.md): org.json 20260719 fixes
+    CVE-2026-59171; backup exports and the three tool audits are created
+    owner-only; the trust manager refuses its hostless certificate check;
+    notification text can no longer be parsed as notify-send options; the
+    Gradle distribution checksum is pinned.
+  * Version bumped to 0.2.9.
+
+ -- Nikos <nikos@localhost>  Thu, 19 Nov 2026 14:09:48 +0200
+
 celeste-linux (0.2.8) unstable; urgency=medium
 
   * Room context: a room turn now uses the same injection point single chat

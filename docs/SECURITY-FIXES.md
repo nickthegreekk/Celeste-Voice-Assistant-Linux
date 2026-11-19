@@ -77,8 +77,11 @@ signing config. The applied patch is also preserved at
 
 ## Rebuilding the packages
 
-The fixes were rebuilt with the projects' documented commands: Celeste's Arch package via
-`packaging/arch/PKGBUILD` (which runs `:desktop:createDistributable` and the ONNX native cut),
-Flow's app image/Debian/tarball/Arch artifacts via the tasks and `tools/package-arch.sh` listed
-in its README, and the Android release/debug APKs via `:app:assembleRelease` / `:app:assembleDebug`.
-Versions were not bumped for this pass; the artifacts are same-version rebuilds.
+The fixes are released as **0.2.9** (Celeste), **`3.0.5-linux.1` / Arch `pkgrel` 4** (Flow) and
+**1.0.11** (Android). They were built with the projects' documented commands: Celeste's Arch
+package via `packaging/arch/PKGBUILD` (which runs `:desktop:createDistributable` and the ONNX
+native cut) and its Debian package in the project's Debian 13 container; Flow's app
+image/Debian/tarball/Arch artifacts via the tasks and `tools/package-arch.sh` listed in its
+README; and the Android release/debug APKs via `:app:assembleRelease` / `:app:assembleDebug`.
+The signed Android APK is produced by the maintainer's Android Studio keystore flow. Celeste's
+`docs/RELEASE-0.2.9.md` records the package sizes and hashes.
