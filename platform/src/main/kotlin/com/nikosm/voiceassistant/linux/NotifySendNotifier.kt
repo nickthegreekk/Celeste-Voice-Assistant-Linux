@@ -55,7 +55,10 @@ class NotifySendNotifier(
             logger.w(TAG, "notify-send is not installed — notification '$title' dropped (the message itself is kept)")
             return
         }
-        val result = run(listOf("notify-send", "-p", "-a", APP_NAME, "-u", "normal", title, body))
+        // `--` ends option parsing: a message body can be model output, and a body beginning with
+        // `-` would otherwise be read by notify-send's GOption parser as an option (urgency,
+        // icon, actions) instead of as text.
+        val result = run(listOf("notify-send", "-p", "-a", APP_NAME, "-u", "normal", "--", title, body))
         if (!result.ok) {
             logger.w(TAG, "notify-send failed (exit ${result.exitCode}) — notification '$title' dropped")
             return
