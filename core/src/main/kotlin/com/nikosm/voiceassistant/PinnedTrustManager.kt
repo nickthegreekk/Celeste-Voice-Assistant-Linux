@@ -13,6 +13,11 @@ import javax.net.ssl.X509ExtendedTrustManager
  * A certificate is accepted when its SHA-256 fingerprint matches the pin stored for the host. A
  * host with no pin, or a pin that no longer matches, is offered to [onUntrusted] and the handshake
  * is refused — the caller's approval is what stores a new pin, never this class.
+ *
+ * The overload that carries no socket or engine has **no host** to look a pin up by. It refuses a
+ * non-empty chain instead of reading one under a shared name: a pin is per host, and one approval
+ * applied to every host that reached that path would be the opposite of what pinning is for.
+ * OkHttp calls the socket overload, so this is a defence for stacks that do not supply one.
  */
 internal class PinnedTrustManager(
     private val trustedCerts: () -> Map<String, String>,
@@ -33,7 +38,13 @@ internal class PinnedTrustManager(
 
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-        verify(chain, "unknown")
+        // Fail closed: no host means no pin lookup, and returning would claim a trust decision
+        // this manager cannot make. The empty-chain message is kept for the same reason as the
+        // other overloads — an absent chain is refused before anything is read.
+        if (chain == null || chain.isEmpty()) {
+            throw SSLHandshakeException("Empty certificate chain — connection rejected")
+        }
+        throw SSLHandshakeException("Certificate chain rejected: no host available for pinning")
     }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()

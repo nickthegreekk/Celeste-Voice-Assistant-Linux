@@ -119,6 +119,26 @@ class PinnedTrustManagerTest {
     }
 
     @Test
+    fun `the two-argument overload refuses a chain it cannot attribute to a host`() {
+        // Previously this read the pins under the shared name "unknown" and returned as trusted
+        // when one matched — one approval would then have applied to every host reaching this
+        // path. There is no host to key a pin by, so a non-empty chain must be refused.
+        pins["unknown"] = sha256Fingerprint(certA)
+        val manager = manager()
+
+        val failure = assertThrows(SSLHandshakeException::class.java) {
+            manager.checkServerTrusted(arrayOf(certA), "RSA")
+        }
+
+        assertTrue(
+            "expected the hostless refusal, got ${failure.message}",
+            failure.message!!.contains("no host"),
+        )
+        assertTrue("a hostless check must not offer an approval: $approvals", approvals.isEmpty())
+        assertEquals("the pins must not be read without a host", 0, pinReads)
+    }
+
+    @Test
     fun `an unknown host is refused and offered for approval once`() {
         val failure = assertThrows(SSLHandshakeException::class.java) {
             manager().verify(arrayOf(certA), "unknown.example")
