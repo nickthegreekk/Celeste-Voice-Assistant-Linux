@@ -18,7 +18,11 @@ okhttp = "5.5.0"
 # reads is byte-for-byte what the phone wrote. Rewriting those parses against
 # kotlinx-serialization would change the interop guarantee that importing an Android backup
 # depends on (PLAN.md §7, SettingsManager).
-orgjson = "20240303"
+# Not the version upstream names: 20260719 is the first release fixing CVE-2026-59171, a
+# JSONTokener resource exhaustion. It matters here rather than in the Android app because this
+# port parses every HTTP response with JSONObject, so a malicious or compromised backend is the
+# attacker; on Android the artifact is on the test classpath only.
+orgjson = "20260719"
 # Deliberately 1.19.2, not the latest: upstream uses onnxruntime-android at this version,
 # and the whole point of seam 4 (PLAN.md §5) is that the VAD code is the same code with a
 # different artifact behind it. Drift here would mean re-tuning the detector.
