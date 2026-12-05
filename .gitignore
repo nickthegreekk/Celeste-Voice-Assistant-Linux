@@ -35,3 +35,7 @@ voice_assistant_backup*.json
 
 # Kotlin compiler session directory (appeared with the 2026-10-18 daemon restart)
 .kotlin/
+
+# Operator notes that name real hosts, storage IDs, mount paths and SSH layout. Kept local only;
+# the on-disk copy is scrubbed to placeholders.
+docs/INFRA-MCP-PLAN.md

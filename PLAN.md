@@ -2258,7 +2258,8 @@ the 64 KiB cap, or a decision in [docs/DECISIONS.md](docs/DECISIONS.md).
    `not_configured`, or the ServerBox-style `not_granted` / `insecure_transport`), and a per-section
    availability record so one missing collector never fails the report. This extends the
    `unsupported` / `log_unreadable` findings already specified in
-   [`docs/INFRA-MCP-PLAN.md`](docs/INFRA-MCP-PLAN.md) §5 and §7.1; it changes the server, not
+   the operator's internal infra-MCP plan (kept out of this repository) §5 and §7.1; it changes
+   the server, not
    `:core`, and is tracked there. Acceptance: a host without systemd or `smartctl` gets a precise
    capability reason, not a failed tool; one missing section still returns the rest of the status.
    [2026-11-08: the infra plan closed at its deployed read half; this host-side item was not claimed
