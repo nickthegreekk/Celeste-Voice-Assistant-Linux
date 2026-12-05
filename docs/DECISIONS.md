@@ -1977,7 +1977,8 @@ one is a user-configured Netdata/Glances/Prometheus JSON URL, not a second hardc
 panel is labelled HOST and reports nothing rather than another machine's numbers.
 
 **Weather is opt-in and uses an MCP server the user already configured.** The endpoint
-`http://100.83.145.46:8000/mcp` publishes `get_athens_weather`, `get_weather(city)`,
+`http://192.0.2.10:8000/mcp` (the documentation placeholder for the user's tailnet host) publishes
+`get_athens_weather`, `get_weather(city)`,
 `get_athens_forecast(days)` and `get_forecast(city, days)`; the user selected it in Settings → Live
 HUD. Rejected: a public weather API (an automatic call the user did not configure), a literal URL
 in `:core` (the address belongs to the MCP server configuration), and auto-discovering any MCP
@@ -2013,7 +2014,8 @@ when the server dates it — the current line already describes today.
 ## 2026-11-08 — Placeholder addresses use the documentation range
 
 The 0.2.7 m1 sync moved `WelcomeScreen.kt`'s example addresses to `192.0.2.10`, but the ported
-`SettingsScreens.kt` still showed `192.168.1.10`. The user delegated the choice, with two
+`SettingsScreens.kt` still showed a private-range example (`192.168.x.x`). The user delegated the
+choice, with two
 conditions: no example may be their real address, and the port numbers stay as they are.
 
 **Decided: every example address is `192.0.2.10`, the RFC 5737 documentation range.** It is
