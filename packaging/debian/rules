@@ -35,8 +35,10 @@
 export DH_VERBOSE = 1
 
 # The version comes from `changelog`, and the built image has to agree with it: the jar inside is
-# named `core-<version>-<hash>.jar`, so a drift is caught here rather than shipped.
-VERSION = $(shell dpkg-parsechangelog -SVersion)
+# named `core-<version>-<hash>.jar`, so a drift is caught here rather than shipped. The check uses
+# the UPSTREAM version: the jar is named by the Gradle project version (0.2.9), while the package
+# may carry a Debian revision for a rebuild (0.2.9-2), which is not a drift.
+VERSION = $(shell dpkg-parsechangelog -SVersion | sed 's/-[^-]*$$//')
 
 APP_IMAGE = desktop/build/compose/binaries/main/app/celeste-linux
 PKGDIR = debian/celeste-linux

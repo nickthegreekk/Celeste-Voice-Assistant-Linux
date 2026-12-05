@@ -1,3 +1,13 @@
+celeste-linux (0.2.9-2) unstable; urgency=medium
+
+  * Rebuild for the Ollama bearer-token change: model listing, the model
+    catalog and vision/OCR now send the configured Authorization: Bearer
+    header on every request, so an Ollama behind a token-checking proxy
+    works on every path instead of only on chat. Same application version
+    as 0.2.9; the Arch package is 0.2.9-2 as well.
+
+ -- Nikos <nikos@localhost>  Sat, 05 Dec 2026 13:23:06 +0200
+
 celeste-linux (0.2.9) unstable; urgency=medium
 
   * Security pass (docs/SECURITY-FIXES.md): org.json 20260719 fixes
