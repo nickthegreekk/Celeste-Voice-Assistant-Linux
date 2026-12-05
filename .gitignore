@@ -39,3 +39,4 @@ voice_assistant_backup*.json
 # Operator notes that name real hosts, storage IDs, mount paths and SSH layout. Kept local only;
 # the on-disk copy is scrubbed to placeholders.
 docs/INFRA-MCP-PLAN.md
+docs/INFRA-MCP-EXECUTION.md
