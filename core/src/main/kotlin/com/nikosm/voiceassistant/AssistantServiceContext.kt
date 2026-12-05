@@ -482,18 +482,13 @@ internal fun resolveSuggestedRepliesRoute(
         ?.let { SuggestedRepliesRoute.Gateway(it) }
 }
 
-/** Auth header for a resolved server entry (BASIC or API key), or null for NONE. */
-internal fun suggestedRepliesAuthHeader(config: ServerConfig): String? {
-    return when (config.effectiveAuthType) {
-        AuthType.NONE -> null
-        AuthType.BASIC -> if (!config.username.isNullOrBlank()) {
-            okhttp3.Credentials.basic(config.username, config.password ?: "")
-        } else null
-        AuthType.API_KEY -> if (!config.apiKey.isNullOrBlank()) {
-            "Bearer ${config.apiKey}"
-        } else null
-    }
-}
+/**
+ * Auth header for a resolved server entry, or null for NONE. Delegates to the one shared rule in
+ * `ServerAuth.kt`; kept as a named function because the COPY file `AssistantServiceImageGen.kt`
+ * calls it, and because the suggested-replies call sites read better naming their credential.
+ */
+internal fun suggestedRepliesAuthHeader(config: ServerConfig): String? =
+    serverAuthorizationHeader(config)
 
 // The single source of truth for the assistant-voice filter: returns WHY a line
 // reads as the assistant speaking, or null when the line is usable. isAssistantVoiced

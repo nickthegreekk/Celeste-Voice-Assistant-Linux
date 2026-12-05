@@ -2307,6 +2307,14 @@ fun ServerListSection(
                         if (newAuthType == AuthType.API_KEY) {
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(value = newApiKey, onValueChange = { newApiKey = it }, label = { Text("API Key") }, modifier = Modifier.fillMaxWidth(), visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                            // The exact wire shape, so "API key" is usable as the bearer-token
+                            // mechanism an Ollama behind a token-checking proxy expects.
+                            Text(
+                                "Sent as: Authorization: Bearer <key>",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                            )
                         }
 
                         if (isImageGen && imageGenBackend == ImageGenBackend.COMFYUI) {

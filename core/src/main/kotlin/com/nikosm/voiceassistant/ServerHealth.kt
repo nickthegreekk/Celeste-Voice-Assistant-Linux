@@ -4,7 +4,6 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -152,16 +151,7 @@ internal suspend fun checkHealth(
     }
 }
 
-/** The same auth shapes the chat and image code use, in one place for this read-only request. */
+/** The chat paths' auth shapes, from the one shared rule in `ServerAuth.kt`. */
 private fun applyHealthAuth(config: ServerConfig?, builder: Request.Builder) {
-    if (config == null) return
-    when (config.effectiveAuthType) {
-        AuthType.NONE -> Unit
-        AuthType.BASIC -> if (!config.username.isNullOrBlank()) {
-            builder.header("Authorization", Credentials.basic(config.username, config.password ?: ""))
-        }
-        AuthType.API_KEY -> config.apiKey?.takeIf { it.isNotBlank() }?.let {
-            builder.header("Authorization", "Bearer $it")
-        }
-    }
+    builder.applyServerAuth(config)
 }

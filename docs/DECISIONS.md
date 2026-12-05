@@ -2025,3 +2025,38 @@ home networks. Ports are unchanged: 8080, 8882 and 8880 in Settings, 11434 and 8
 satisfy the "not my real IP" condition by construction), and editing the COPY file to match.
 
 → PLAN.md §5; `SettingsScreens.kt`, `tools/network-audit.sh`, `PLAN.md`
+
+## 2026-12-05 — Ollama bearer tokens are the existing API_KEY auth type, applied on every path
+
+The user's Ollama instances were open on the LAN, and the app needed to authenticate to them once
+they are locked. The installed Ollama (0.40.19) has no native token option, so the token is what a
+reverse proxy in front of it checks — `Authorization: Bearer <token>`. The client-side shape is the
+same either way.
+
+**Decided: API_KEY is the bearer mechanism; no new AuthType.** `ServerConfig` already carries
+`authType`/`apiKey`, persisted, serialized and redacted from backups, and `AuthType.API_KEY`
+already sent `Bearer` on chat, spontaneous turns, scheduled skills, health checks and suggested
+replies. A new `BEARER` enum value would edit the COPY file `Models.kt`, change the persisted
+schema and need migration for old settings and Android backups, to produce the same header. The
+defect was not the model; it was coverage.
+
+**Decided: one shared rule in `ServerAuth.kt`, called by every request builder.** Model listing
+(`fetchModels`), the per-server catalog (`/api/tags`, `/api/show`) and vision/OCR built their
+requests with Basic-only or with no credentials, so a locked-down server answered 401 there while
+chat worked — the silent asymmetry that made the mechanism look absent. `serverAuthorizationHeader`
+is now the single NONE/BASIC/API_KEY rule; `AssistantService`, `ServerHealth`, the catalog helper,
+direct chat and `DocumentOcr` all delegate. The COPY files (`AssistantServiceSpontaneous.kt`,
+`SpontaneousScheduler.kt`, `AssistantServiceImageGen.kt`) keep their own copies of the same logic —
+they were already correct, and byte-identity is not negotiable. A blank key sends no header on
+purpose: the server's own 401 reaches the user instead of an empty `Bearer `.
+
+**Decided: the Android fix ships as `patches/android-ollama-bearer-token.patch`.** `../VoiceAssistant`
+is read-only (AGENTS.md §1); the patch reuses upstream's `suggestedRepliesAuthHeader`, was
+apply-checked on both current branches, and leaves the upstream tree untouched.
+
+**UI copy is a hint, not a rename.** The auth chip stays "Api key" because `WelcomeScreen.kt` is a
+COPY file that renders the same chips; renaming it on one screen would desync the two. The server
+editor now states the wire shape under the key field: `Sent as: Authorization: Bearer <key>`.
+
+→ `ServerAuth.kt`, `AssistantServiceChat.kt`, `AssistantService.kt`, `ServerHealth.kt`,
+`DocumentOcr.kt`, `SettingsScreens.kt`, `OllamaBearerAuthTest.kt`, `patches/…`

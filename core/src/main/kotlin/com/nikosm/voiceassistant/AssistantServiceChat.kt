@@ -1121,9 +1121,9 @@ internal fun AssistantService.sendTextMessageToServer(inputText: String, request
                         .url(if (currentPersona.isTranslator) "$base/translate" else "$base/text-chat")
                         .post(finalRequestBody)
 
-                    if (!gw.username.isNullOrBlank()) {
-                        requestBuilder.header("Authorization", Credentials.basic(gw.username, gw.password ?: ""))
-                    }
+                    // Same NONE/BASIC/API_KEY rule every other gateway request uses; this
+                    // path was Basic-only, so an API-key gateway 401'd the main chat turn.
+                    requestBuilder.applyServerAuth(gw)
 
                     val call = currentClient.newCall(requestBuilder.build())
                     currentCall = call
@@ -1366,10 +1366,9 @@ internal fun AssistantService.fetchModels(config: ServerConfig? = null) {
                 for (url in endpoints) {
                     if (success) break
                     try {
-                        val requestBuilder = Request.Builder().url(url)
-                        if (!target.username.isNullOrBlank()) {
-                            requestBuilder.header("Authorization", Credentials.basic(target.username, target.password ?: ""))
-                        }
+                        // The full NONE/BASIC/API_KEY rule, not just Basic: an Ollama server
+                        // behind a bearer-token proxy answered 401 here while chat worked.
+                        val requestBuilder = Request.Builder().url(url).applyServerAuth(target)
     
                         fastClient.newCall(requestBuilder.build()).execute().use { response ->
                             if (response.isSuccessful) {
@@ -1983,16 +1982,9 @@ internal suspend fun AssistantService.performDirectOllamaChat(baseUrl: String, m
         .url(url)
         .post(json.toString().toRequestBody("application/json".toMediaType()))
 
-    _ollamaBaseUrls.value.find { it.url == resolvedBackend }?.let { config ->
-        when (config.effectiveAuthType) {
-            AuthType.NONE -> { /* no Authorization header */ }
-            AuthType.BASIC -> if (!config.username.isNullOrBlank()) {
-                requestBuilder.header("Authorization", Credentials.basic(config.username, config.password ?: ""))
-            }
-            AuthType.API_KEY -> if (!config.apiKey.isNullOrBlank()) {
-                requestBuilder.header("Authorization", "Bearer ${config.apiKey}")
-            }
-        }
+    // The full NONE/BASIC/API_KEY rule, resolved through ServerAuth.kt's shared helper.
+    findOllamaServer(_ollamaBaseUrls.value, resolvedBackend)?.let { config ->
+        requestBuilder.applyServerAuth(config)
     }
 
     // A6: track direct-Ollama calls so the Stop button cancels them too (previously
@@ -3372,13 +3364,13 @@ internal fun AssistantService.dropModelCatalog(serverUrl: String) {
     }
 }
 
-/** Same credential rule `fetchModels` uses: basic auth when a username is set. */
-private fun authorized(builder: Request.Builder, target: ServerConfig): Request.Builder {
-    if (!target.username.isNullOrBlank()) {
-        builder.header("Authorization", Credentials.basic(target.username, target.password ?: ""))
-    }
-    return builder
-}
+/**
+ * Same credential rule `fetchModels` uses — the full NONE/BASIC/API_KEY rule from
+ * `ServerAuth.kt`, not Basic alone. The catalog fetch used to send no bearer token, so a
+ * token-protected server listed no models even though chat against it worked.
+ */
+private fun authorized(builder: Request.Builder, target: ServerConfig): Request.Builder =
+    builder.applyServerAuth(target)
 
 /**
  * `GET {base}/api/tags`, then `GET {base}/v1/models` — same endpoint order as `fetchModels`.

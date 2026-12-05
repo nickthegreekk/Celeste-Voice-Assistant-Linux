@@ -1314,17 +1314,8 @@ class AssistantService(
         }
     }
 
-    private fun buildAuthorizationHeader(target: ServerConfig): String? {
-        return when (target.effectiveAuthType) {
-            AuthType.NONE -> null
-            AuthType.BASIC -> if (!target.username.isNullOrBlank()) {
-                Credentials.basic(target.username, target.password ?: "")
-            } else null
-            AuthType.API_KEY -> if (!target.apiKey.isNullOrBlank()) {
-                "Bearer ${target.apiKey}"
-            } else null
-        }
-    }
+    private fun buildAuthorizationHeader(target: ServerConfig): String? =
+        serverAuthorizationHeader(target)
 
     private fun buildHealthCheckUrl(target: ServerConfig, isGateway: Boolean): String {
         val base = target.url.trim().removeSuffix("/")

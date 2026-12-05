@@ -18,7 +18,16 @@ import org.json.JSONObject
  * [resolveVisionTarget] is pure and shared by the OCR path, the screen tool and the availability
  * check, so the three cannot disagree about which model can see a picture.
  */
-internal data class VisionTarget(val baseUrl: String, val model: String)
+internal data class VisionTarget(
+    val baseUrl: String,
+    val model: String,
+    /**
+     * The configured Ollama entry that owns [baseUrl], when one matches — it carries the
+     * credentials. Null means the address is not one of the configured entries, exactly the
+     * chat path's rule: no invented config, and therefore no Authorization header.
+     */
+    val config: ServerConfig? = null,
+)
 
 /**
  * The direct-Ollama model this persona can send an image to, or null when it has none.
@@ -44,7 +53,12 @@ internal fun resolveVisionTarget(persona: Persona, ollamaServers: List<ServerCon
     val base = configured
         ?: displayServer?.let { name -> ollamaServers.find { it.name == name }?.url }
         ?: return null
-    return VisionTarget(base.trimEnd('/'), model)
+    val trimmedBase = base.trimEnd('/')
+    return VisionTarget(
+        baseUrl = trimmedBase,
+        model = model,
+        config = findOllamaServer(ollamaServers, trimmedBase, displayServer),
+    )
 }
 
 /**
@@ -76,9 +90,13 @@ internal suspend fun AssistantService.visionPng(
         )
         .put("options", JSONObject().put("temperature", 0).put("num_predict", numPredict))
 
+    // The target's own entry supplies the credential — including an Ollama bearer token.
+    // This path used to send nothing, so a locked-down server answered 401 for every OCR or
+    // screen-vision pass while chat worked.
     val request = Request.Builder()
         .url(target.baseUrl + "/api/chat")
         .post(body.toString().toRequestBody("application/json".toMediaType()))
+        .applyServerAuth(target.config)
         .build()
     val call = client.newCall(request)
     call.timeout().timeout(60, TimeUnit.SECONDS)
