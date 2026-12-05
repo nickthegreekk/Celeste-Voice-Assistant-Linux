@@ -1,3 +1,14 @@
+celeste-linux (0.2.10) unstable; urgency=medium
+
+  * Ollama bearer-token support on every request path: the model list,
+    the per-server catalog and vision/OCR now send the configured
+    Authorization: Bearer header, and the Voice Gateway's main chat
+    request is no longer Basic-only. See docs/OLLAMA-AUTH.md and the
+    2026-12-05 entry in docs/DECISIONS.md.
+  * Version bumped to 0.2.10; this supersedes the 0.2.9-2 rebuild.
+
+ -- Nikos <nikos@localhost>  Sat, 05 Dec 2026 13:36:00 +0200
+
 celeste-linux (0.2.9-2) unstable; urgency=medium
 
   * Rebuild for the Ollama bearer-token change: model listing, the model
