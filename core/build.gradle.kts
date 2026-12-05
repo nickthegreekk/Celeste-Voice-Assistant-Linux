@@ -92,4 +92,8 @@ sourceSets.main {
 
 tasks.withType<Test>().configureEach {
     useJUnit()
+    // `VersionConsistencyTest` proves APP_VERSION (About) has not drifted from the project
+    // version (the jars, the packages). The 0.2.10 build shipped 0.2.9 in About because this
+    // constant is hand-maintained; the test is what turns that into a red build.
+    systemProperty("project.version", project.version.toString())
 }

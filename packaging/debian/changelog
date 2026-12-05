@@ -1,3 +1,14 @@
+celeste-linux (0.2.10-2) unstable; urgency=medium
+
+  * Fix the version shown in Settings and About: the 0.2.10-1 build still
+    carried APP_VERSION = "0.2.9" in AppInfo.kt, so the installed package
+    reported the previous release. The constant now matches the project
+    version, the MCP client version derives from it, and
+    VersionConsistencyTest fails the build if they drift again. No other
+    behaviour changes.
+
+ -- Nikos <nikos@localhost>  Sat, 05 Dec 2026 13:45:00 +0200
+
 celeste-linux (0.2.10) unstable; urgency=medium
 
   * Ollama bearer-token support on every request path: the model list,

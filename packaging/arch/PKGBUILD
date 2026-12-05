@@ -40,7 +40,7 @@ pkgname=celeste-linux
 # `build()` refuses to package a mismatch rather than shipping a name that disagrees with its
 # contents.
 pkgver=0.2.10
-pkgrel=1
+pkgrel=2
 pkgdesc="Celeste — a voice assistant that talks to your own models: speech in, speech out, images"
 # The app image carries a host-architecture jlink runtime and a host-architecture ONNX native. An
 # aarch64 package would be its own build, not a rebuild of this one.
