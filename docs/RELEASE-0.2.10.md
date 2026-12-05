@@ -29,22 +29,27 @@ verification curls and the failure-symptom table.
 against the upstream version (0.2.10) instead of the full package version, so a packaging revision
 is not mistaken for a version drift.
 
+**0.2.10-2 rebuild (2026-12-05).** The 0.2.10-1 packages carried `APP_VERSION = "0.2.9"` in
+`AppInfo.kt`, so Settings and About reported the previous release while the jar and the package
+said 0.2.10. The constant now matches the project version, the MCP client version derives from it,
+and `VersionConsistencyTest` fails the build on the next forgotten bump. Nothing else changed.
+
 ## Packages
 
 | Package | Size | SHA-256 |
 |---|---:|---|
-| `celeste-linux-0.2.10-1-x86_64.pkg.tar.zst` (Arch) | 112,777,851 B | `d3526abed1c008cd0fbf6747a86c7e2d010723785739b0e8ed8480ed3e7ed85f` |
-| `celeste-linux_0.2.10_amd64.deb` (Debian) | 100,926,820 B | `5a680bd2435a333859f8f2018280ca8c5ac75530cf7284feb122889426cd2581` |
-| `celeste-linux-dbgsym_0.2.10_amd64.deb` | 1,451,244 B | `496ad58dc34df7079851fc26fb0f2208c0ea63637e10d37aeba01fa9f8b0464f` |
+| `celeste-linux-0.2.10-2-x86_64.pkg.tar.zst` (Arch) | 112,771,378 B | `85fc1b4d5515ff3d23c36d5095b3243254a018f42d97787c0f99076a047df19d` |
+| `celeste-linux_0.2.10-2_amd64.deb` (Debian) | 100,930,560 B | `b8c309994e0bee45f59ae0be48c3de81bc96b481594c3102caec41bc9fdd1c1b` |
+| `celeste-linux-dbgsym_0.2.10-2_amd64.deb` | 1,452,656 B | `cf928a712c97ba290cd61d775f4555dd48cb60705eae3464cf5d1ea7a786e214` |
 
 Install:
 
 ```sh
 # Arch
-sudo pacman -U celeste-linux-0.2.10-1-x86_64.pkg.tar.zst
+sudo pacman -U celeste-linux-0.2.10-2-x86_64.pkg.tar.zst
 
 # Debian
-sudo apt install ./celeste-linux_0.2.10_amd64.deb
+sudo apt install ./celeste-linux_0.2.10-2_amd64.deb
 ```
 
 The Debian package was built in the `packaging/debian/Containerfile` Debian 13 environment; the
@@ -52,8 +57,9 @@ Arch package on Arch.
 
 ## Verification
 
-- `./gradlew build` — green, including the full `:core:test` suite and the new `OllamaBearerAuthTest`
-  (model list, catalog, vision; blank-key and NONE-entry negative cases).
+- `./gradlew build` — green, including the full `:core:test` suite, the new `OllamaBearerAuthTest`
+  (model list, catalog, vision; blank-key and NONE-entry negative cases), and
+  `VersionConsistencyTest`.
 - `tools/sync-from-android.sh --check` — no drift. `tools/network-audit.sh` — every URL recorded.
 - Both packaged `core-0.2.10` jars contain `ServerAuthKt` and the updated `DocumentOcrKt`.
 - The Debian container build passed its ONNX smoke test over the trimmed runtime.
