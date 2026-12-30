@@ -5,7 +5,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -325,18 +324,9 @@ private suspend fun AssistantService.performSpontaneousOllamaCall(
     val requestBuilder = Request.Builder()
         .url(url)
         .post(json.toString().toRequestBody("application/json".toMediaType()))
-    // Same credential lookup the streaming path performs, keyed by the resolved URL.
-    _ollamaBaseUrls.value.find { it.url == resolvedBackend }?.let { config ->
-        when (config.effectiveAuthType) {
-            AuthType.NONE -> { /* no Authorization header */ }
-            AuthType.BASIC -> if (!config.username.isNullOrBlank()) {
-                requestBuilder.header("Authorization", Credentials.basic(config.username, config.password ?: ""))
-            }
-            AuthType.API_KEY -> if (!config.apiKey.isNullOrBlank()) {
-                requestBuilder.header("Authorization", "Bearer ${config.apiKey}")
-            }
-        }
-    }
+    // Same helper the streaming path uses: the config is matched to the resolved URL
+    // ignoring a trailing slash, and applyServerAuth adds the NONE/BASIC/API_KEY header.
+    requestBuilder.applyServerAuth(findOllamaServer(_ollamaBaseUrls.value, resolvedBackend))
 
     android.util.Log.d(
         "AssistantService",

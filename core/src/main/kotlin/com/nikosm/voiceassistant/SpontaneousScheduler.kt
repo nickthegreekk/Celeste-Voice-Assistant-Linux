@@ -5,7 +5,6 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Random
-import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -393,17 +392,7 @@ internal fun preflightSpontaneousServer(
     // The gateway (8880) is not an Ollama backend — same refusal the turn makes.
     if (stripped.isBlank() || stripped.contains(":8880")) return false
     val request = Request.Builder().url("$stripped/api/tags").get()
-    servers.find { it.url == stripped }?.let { config ->
-        when (config.effectiveAuthType) {
-            AuthType.NONE -> Unit
-            AuthType.BASIC -> if (!config.username.isNullOrBlank()) {
-                request.header("Authorization", Credentials.basic(config.username, config.password ?: ""))
-            }
-            AuthType.API_KEY -> if (!config.apiKey.isNullOrBlank()) {
-                request.header("Authorization", "Bearer ${config.apiKey}")
-            }
-        }
-    }
+        .applyServerAuth(findOllamaServer(servers, stripped))
     return try {
         client.newCall(request.build()).execute().use { true }
     } catch (e: IOException) {

@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -337,17 +336,7 @@ private suspend fun AssistantService.performScheduledSkillOllamaCall(
     val requestBuilder = Request.Builder()
         .url(url)
         .post(json.toString().toRequestBody("application/json".toMediaType()))
-    _ollamaBaseUrls.value.find { it.url == resolvedBackend }?.let { config ->
-        when (config.effectiveAuthType) {
-            AuthType.NONE -> { /* no Authorization header */ }
-            AuthType.BASIC -> if (!config.username.isNullOrBlank()) {
-                requestBuilder.header("Authorization", Credentials.basic(config.username, config.password ?: ""))
-            }
-            AuthType.API_KEY -> if (!config.apiKey.isNullOrBlank()) {
-                requestBuilder.header("Authorization", "Bearer ${config.apiKey}")
-            }
-        }
-    }
+    requestBuilder.applyServerAuth(findOllamaServer(_ollamaBaseUrls.value, resolvedBackend))
 
     logger.d(TAG, "scheduled request: model=$model history=${trimmed.size} budget=$budget url=$url")
     getDynamicClient(persona).newCall(requestBuilder.build()).execute().use { response ->
