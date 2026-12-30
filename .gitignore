@@ -40,3 +40,7 @@ voice_assistant_backup*.json
 # the on-disk copy is scrubbed to placeholders.
 docs/INFRA-MCP-PLAN.md
 docs/INFRA-MCP-EXECUTION.md
+
+# Local IDE / probe leftovers
+gradle/gradle-daemon-jvm.properties
+probe-mpv.out

@@ -2062,3 +2062,20 @@ editor now states the wire shape under the key field: `Sent as: Authorization: B
 
 → `ServerAuth.kt`, `AssistantServiceChat.kt`, `AssistantService.kt`, `ServerHealth.kt`,
 `DocumentOcr.kt`, `SettingsScreens.kt`, `OllamaBearerAuthTest.kt`, `patches/…`
+
+## 2026-12-30 — The direct-Ollama credential lookup matches the URL normalised
+
+The spontaneous turn, the scheduled skill runner and the `/api/tags` preflight looked their
+`ServerConfig` up by exact URL after resolving the address (`trim()` + strip the trailing `/`).
+A server saved as `http://host:11434/` therefore matched nothing and those paths went out with no
+`Authorization` header, while the streaming chat and the model list (which use
+`findOllamaServer`) were authenticated.
+
+**Decided: reuse the one shared lookup and the one shared header rule, never a second copy.**
+`findOllamaServer(servers, resolvedBackend)` (in `ServerAuth.kt`, compares `trim().trimEnd('/')`)
+followed by `applyServerAuth(config)` replaces the three hand-written `when (effectiveAuthType)`
+blocks and their `okhttp3.Credentials` imports. `ServerAuthLookupTest` pins the normalised match,
+the display-name fallback and the non-matches. Same fix as Android 1.0.12 (`9b20e4d`).
+
+→ `AssistantServiceSpontaneous.kt`, `SpontaneousScheduler.kt`, `ScheduledSkillRunner.kt`,
+`ServerAuthLookupTest.kt`

@@ -1,3 +1,15 @@
+celeste-linux (0.2.11) unstable; urgency=medium
+
+  * Direct-Ollama credentials: the spontaneous turn, the scheduled skill
+    runner and the /api/tags preflight resolved the server URL (trimmed,
+    trailing slash stripped) and then matched the entry with a strict
+    it.url == resolved compare. An entry saved as http://host:11434/ matched
+    nothing and those three paths sent no Authorization header. They now use
+    findOllamaServer() + applyServerAuth() from ServerAuth.kt, like the
+    streaming chat and the model list already did.
+
+ -- Nikos <nikos@localhost>  Wed, 30 Dec 2026 22:15:00 +0200
+
 celeste-linux (0.2.10-2) unstable; urgency=medium
 
   * Fix the version shown in Settings and About: the 0.2.10-1 build still
